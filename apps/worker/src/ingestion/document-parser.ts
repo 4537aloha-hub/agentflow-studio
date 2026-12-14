@@ -90,7 +90,7 @@ async function parsePdf(bytes: Buffer): Promise<ParsedDocument> {
   const deadlineMs = Date.now() + PDF_TIMEOUT_MS;
   try {
     loadingTask = getDocument({
-      data: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      data: new Uint8Array(bytes),
       disableFontFace: true,
       enableXfa: false,
       stopAtErrors: true,

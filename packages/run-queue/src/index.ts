@@ -96,7 +96,6 @@ export function createRunConsumer(
     prefix: settings.prefix,
     concurrency,
     autorun: false,
-    lockDuration: RUN_LEASE_MS,
     stalledInterval: 10_000,
     maxStalledCount: 1,
   });
