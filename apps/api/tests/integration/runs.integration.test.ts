@@ -9,7 +9,9 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
+import { serializeVector } from '@agentflow/database';
 import type { PrismaClient } from '@agentflow/database';
+import { MockEmbeddingProvider } from '@agentflow/document-indexing';
 import { LEGACY_PLACEHOLDER_NODE_TYPE } from '@agentflow/node-contracts';
 import { createRunProducer, runQueueSettings } from '@agentflow/run-queue';
 import {
@@ -2314,5 +2316,285 @@ describe('4D Agent conversations on the real API, PostgreSQL, Redis and Worker',
     } finally {
       await stop(worker);
     }
+  }, 45_000);
+});
+
+describe('5C RAG Knowledge Retrieval on the real API, PostgreSQL/pgvector, Redis and Worker', () => {
+  it('runs Start -> Knowledge Retrieval -> LLM -> End with grounded citations and blocks cross-workspace datasets', async () => {
+    const provider = new MockEmbeddingProvider();
+    const datasetRes = await api<{ id: string }>(`/workspaces/${owner.workspaceId}/datasets`, {
+      token: owner.token,
+      method: 'POST',
+      body: { name: `5C RAG Dataset ${randomUUID().slice(0, 8)}` },
+    });
+    expect(datasetRes.status).toBe(201);
+    const datasetId = datasetRes.body.id;
+
+    const pdfText = 'AgentFlow 5C运维手册：pgvector 余弦检索与真实页码定位已验证。';
+    const txtText = '无页码纪要：不得虚构页码，仅展示分块与字符偏移。';
+    const [pdfVector, txtVector] = await provider.embed([pdfText, txtText]);
+    const now = new Date();
+
+    const pdfDocId = randomUUID();
+    const pdfVersionId = randomUUID();
+    const pdfChunkId = randomUUID();
+    const txtDocId = randomUUID();
+    const txtVersionId = randomUUID();
+    const txtChunkId = randomUUID();
+
+    await db.$transaction(async (tx) => {
+      await tx.document.createMany({
+        data: [
+          {
+            id: pdfDocId,
+            workspaceId: owner.workspaceId,
+            datasetId,
+            name: '5C-运维手册.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: BigInt(1024),
+            checksum: createHash('sha256').update(pdfText).digest('hex'),
+            externalKey: randomUUID(),
+            status: 'completed',
+          },
+          {
+            id: txtDocId,
+            workspaceId: owner.workspaceId,
+            datasetId,
+            name: '5C-无页码纪要.txt',
+            mimeType: 'text/plain',
+            sizeBytes: BigInt(256),
+            checksum: createHash('sha256').update(txtText).digest('hex'),
+            externalKey: randomUUID(),
+            status: 'completed',
+          },
+        ],
+      });
+      await tx.documentIndexVersion.createMany({
+        data: [
+          {
+            id: pdfVersionId,
+            workspaceId: owner.workspaceId,
+            datasetId,
+            documentId: pdfDocId,
+            version: 1,
+            status: 'completed',
+            sourceChecksum: createHash('sha256').update(pdfText).digest('hex'),
+            provider: provider.provider,
+            model: provider.model,
+            dimension: provider.dimension,
+            embeddingVersion: provider.embeddingVersion,
+            chunkSize: 1200,
+            chunkOverlap: 150,
+            chunkCount: 1,
+            extractedCharacters: [...pdfText].length,
+            pageCount: 2,
+            finishedAt: now,
+          },
+          {
+            id: txtVersionId,
+            workspaceId: owner.workspaceId,
+            datasetId,
+            documentId: txtDocId,
+            version: 1,
+            status: 'completed',
+            sourceChecksum: createHash('sha256').update(txtText).digest('hex'),
+            provider: provider.provider,
+            model: provider.model,
+            dimension: provider.dimension,
+            embeddingVersion: provider.embeddingVersion,
+            chunkSize: 1200,
+            chunkOverlap: 150,
+            chunkCount: 1,
+            extractedCharacters: [...txtText].length,
+            pageCount: null,
+            finishedAt: now,
+          },
+        ],
+      });
+      await tx.$executeRaw`
+        INSERT INTO "DocumentChunk" (
+          "id", "workspaceId", "datasetId", "documentId", "indexVersionId",
+          "chunkIndex", "text", "charCount", "pageNumber", "sourceStart",
+          "sourceEnd", "contentHash", "embedding", "createdAt"
+        ) VALUES (
+          ${pdfChunkId}::uuid, ${owner.workspaceId}::uuid, ${datasetId}::uuid,
+          ${pdfDocId}::uuid, ${pdfVersionId}::uuid, 0, ${pdfText},
+          ${[...pdfText].length}, 2, 0, ${pdfText.length},
+          ${createHash('sha256').update(pdfText).digest('hex')},
+          ${serializeVector(pdfVector!)}::vector(384), ${now}
+        ), (
+          ${txtChunkId}::uuid, ${owner.workspaceId}::uuid, ${datasetId}::uuid,
+          ${txtDocId}::uuid, ${txtVersionId}::uuid, 0, ${txtText},
+          ${[...txtText].length}, NULL, 0, ${txtText.length},
+          ${createHash('sha256').update(txtText).digest('hex')},
+          ${serializeVector(txtVector!)}::vector(384), ${now}
+        )
+      `;
+    });
+
+    const buildRagDefinition = (
+      workflowId: string,
+      targetDatasetId: string,
+    ): WorkflowDefinition => {
+      const definition = createEmptyWorkflowDefinition(workflowId);
+      definition.inputs = {
+        type: 'object',
+        properties: { question: { type: 'string' } },
+        required: ['question'],
+        additionalProperties: false,
+      };
+      definition.nodes = [
+        { id: 'start', type: 'core.start', definitionVersion: 1, config: { name: 'Start' } },
+        {
+          id: 'knowledge',
+          type: 'core.knowledge_retrieval',
+          definitionVersion: 1,
+          config: {
+            name: 'Knowledge Retrieval',
+            knowledgeBaseId: targetDatasetId,
+            query: '{{start.output.question}}',
+            topK: 5,
+            minScore: 0,
+          },
+        },
+        {
+          id: 'llm',
+          type: 'core.llm',
+          definitionVersion: 1,
+          config: {
+            name: 'RAG Answer LLM',
+            modelProfileId: 'default',
+            prompt: '问题：{{start.output.question}}\n{{knowledge.output.context}}',
+            temperature: 0.2,
+            maxTokens: 256,
+          },
+        },
+        {
+          id: 'end',
+          type: 'core.end',
+          definitionVersion: 1,
+          config: { name: 'End', resultTemplate: '{{llm.output.text}}' },
+        },
+      ];
+      definition.edges = [
+        {
+          id: 'e1',
+          source: 'start',
+          sourcePort: 'output',
+          target: 'knowledge',
+          targetPort: 'input',
+        },
+        {
+          id: 'e2',
+          source: 'knowledge',
+          sourcePort: 'output',
+          target: 'llm',
+          targetPort: 'input',
+        },
+        { id: 'e3', source: 'llm', sourcePort: 'output', target: 'end', targetPort: 'input' },
+      ];
+      return definition;
+    };
+
+    const wf = await workflow();
+    await saveDraft(wf, buildRagDefinition(wf.id, datasetId));
+
+    const prevProvider = process.env.LLM_PROVIDER;
+    process.env.LLM_PROVIDER = 'mock';
+    const submitted = await api<{ runId: string }>(wf.runs, {
+      token: owner.token,
+      method: 'POST',
+      key: randomUUID(),
+      body: { input: { question: 'pgvector 余弦检索 真实页码定位' } },
+    });
+    if (prevProvider === undefined) delete process.env.LLM_PROVIDER;
+    else process.env.LLM_PROVIDER = prevProvider;
+    expect(submitted.status).toBe(202);
+
+    const worker = launch(prefix, {
+      LLM_PROVIDER: 'mock',
+      LLM_PROFILE_ID: 'default',
+      LLM_DEFAULT_MODEL: 'mock-model',
+      DOCUMENT_EMBEDDING_PROVIDER: 'mock',
+    });
+    try {
+      const finished = await terminal(wf.root, submitted.body.runId, 25_000);
+      expect(finished.status).toBe('succeeded');
+      expect(JSON.stringify(finished.result)).toContain('AgentFlow 5C运维手册');
+
+      const nodePage = await api<{
+        items: Array<{
+          nodeId: string;
+          output: { ports?: { output?: { citations?: Array<Record<string, unknown>> } } };
+        }>;
+      }>(`${wf.root}/runs/${submitted.body.runId}/nodes?nodeId=knowledge&pageSize=1`, {
+        token: owner.token,
+      });
+      expect(nodePage.status).toBe(200);
+      const citations = nodePage.body.items[0]?.output?.ports?.output?.citations ?? [];
+      expect(citations).toHaveLength(2);
+      const pdfCitation = citations.find((item) => item.chunkId === pdfChunkId);
+      const txtCitation = citations.find((item) => item.chunkId === txtChunkId);
+      expect(pdfCitation).toMatchObject({
+        datasetId,
+        documentId: pdfDocId,
+        documentName: '5C-运维手册.pdf',
+        page: 2,
+      });
+      expect(txtCitation).toMatchObject({
+        datasetId,
+        documentId: txtDocId,
+        documentName: '5C-无页码纪要.txt',
+      });
+      expect('page' in txtCitation!).toBe(false);
+    } finally {
+      await stop(worker);
+    }
+
+    // Cross-workspace unauthorized dataset retrieval must be rejected with 403.
+    const outsider = await account();
+    const outsiderApp = await api<{ id: string }>(
+      `/workspaces/${outsider.workspaceId}/applications`,
+      {
+        token: outsider.token,
+        method: 'POST',
+        body: { name: 'Outsider App' },
+      },
+    );
+    expect(outsiderApp.status).toBe(201);
+    const outsiderWf = await api<{ id: string }>(
+      `/workspaces/${outsider.workspaceId}/applications/${outsiderApp.body.id}/workflows`,
+      { token: outsider.token, method: 'POST', body: { name: 'Cross-tenant RAG' } },
+    );
+    expect(outsiderWf.status).toBe(201);
+    const outsiderDraft = await api<{ revision: number }>(
+      `/workspaces/${outsider.workspaceId}/workflows/${outsiderWf.body.id}/draft`,
+      {
+        token: outsider.token,
+        method: 'PUT',
+        body: {
+          expectedRevision: 1,
+          definition: buildRagDefinition(outsiderWf.body.id, datasetId),
+          layout: createEmptyWorkflowLayout(),
+        },
+      },
+    );
+    expect(outsiderDraft.status).toBe(200);
+
+    const prevProvider2 = process.env.LLM_PROVIDER;
+    process.env.LLM_PROVIDER = 'mock';
+    const forbidden = await api<{ code: string }>(
+      `/workspaces/${outsider.workspaceId}/workflows/${outsiderWf.body.id}/runs`,
+      {
+        token: outsider.token,
+        method: 'POST',
+        key: randomUUID(),
+        body: { input: { question: '偷看别人知识库' } },
+      },
+    );
+    if (prevProvider2 === undefined) delete process.env.LLM_PROVIDER;
+    else process.env.LLM_PROVIDER = prevProvider2;
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.body.code).toBe('KNOWLEDGE_DATASET_FORBIDDEN');
   }, 45_000);
 });

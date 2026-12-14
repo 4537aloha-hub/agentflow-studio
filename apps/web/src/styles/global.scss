@@ -1164,6 +1164,10 @@ textarea.text-input {
   display: grid;
   gap: 10px;
 }
+.editor-dataset-picker {
+  display: grid;
+  gap: 6px;
+}
 .editor-config-form__required {
   color: var(--af-color-danger);
 }

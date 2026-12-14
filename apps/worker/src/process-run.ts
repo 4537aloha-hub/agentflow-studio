@@ -19,6 +19,7 @@ import { createLlmCallExecution } from './llm/call-ledger.js';
 import type { LlmProfile } from './llm/config.js';
 import { createHttpExecution } from './http/call-ledger.js';
 import type { SafeHttpClient } from './http/safe-http-client.js';
+import { createKnowledgeExecution } from './knowledge/retrieval.js';
 import { appendRunEvents, fenceRun } from './run-events.js';
 import { createAgentToolRegistry } from './agent/tool-registry.js';
 import type { AgentToolApprovalPolicy } from './agent/tool-registry.js';
@@ -319,6 +320,12 @@ export async function processRun(
   const executeHttp = httpClient
     ? createHttpExecution(db, attempt, httpClient, profile?.apiKey)
     : undefined;
+  const executeKnowledge = createKnowledgeExecution(
+    db,
+    candidate.workspaceId,
+    attempt,
+    process.env,
+  );
   const agentStepLedger = createAgentStepLedger(db, attempt, notify, profile?.apiKey);
   const rawToolPolicy = process.env.AGENT_HTTP_GET_APPROVAL_POLICY ?? 'allow';
   if (!['allow', 'require_approval', 'deny'].includes(rawToolPolicy))
@@ -357,7 +364,16 @@ export async function processRun(
     enableLlm: true,
     enableAgent: true,
     enableHttp: true,
+    enableKnowledge: true,
     ...(executeHttp ? { executeHttp } : {}),
+    async executeKnowledge(request, context) {
+      try {
+        return await executeKnowledge(request, context);
+      } catch (error) {
+        if (!(error instanceof ExecutionError)) modelInfrastructureFailure = true;
+        throw error;
+      }
+    },
     async executeLlm(request, context, callId) {
       try {
         return await executeLlm(request, context, callId);

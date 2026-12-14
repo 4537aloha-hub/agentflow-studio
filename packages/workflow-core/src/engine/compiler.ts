@@ -4,13 +4,14 @@ import {
   END_NODE_TYPE,
   getNodeDefinition,
   HTTP_REQUEST_NODE_TYPE,
+  KNOWLEDGE_RETRIEVAL_NODE_TYPE,
   LLM_NODE_TYPE,
   NODE_CONFIG_SCHEMAS,
   START_NODE_TYPE,
   TEMPLATE_NODE_TYPE,
 } from '@agentflow/node-contracts';
 import { validateWorkflowDefinition } from '@agentflow/workflow-schema';
-import type { JsonValue } from '@agentflow/shared-types';
+import type { Citation, JsonValue } from '@agentflow/shared-types';
 import type { WorkflowDefinition, WorkflowNodeInstance } from '@agentflow/workflow-schema';
 import { createWorkflowGraphIndex, validateWorkflowGraph } from '../graph.js';
 import { createVariableAnalysis } from '../variables.js';
@@ -206,6 +207,91 @@ function compileHttpNode(
   };
 }
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
+
+function citationToJson(citation: Citation): { [key: string]: JsonValue } {
+  return {
+    datasetId: citation.datasetId,
+    documentId: citation.documentId,
+    documentName: citation.documentName,
+    chunkId: citation.chunkId,
+    chunkIndex: citation.chunkIndex,
+    ...(citation.page !== undefined ? { page: citation.page } : {}),
+    ...(citation.excerpt !== undefined ? { excerpt: citation.excerpt } : {}),
+    sourceStart: citation.sourceStart,
+    sourceEnd: citation.sourceEnd,
+    score: citation.score,
+    indexVersion: citation.indexVersion,
+  };
+}
+
+function compileKnowledgeNode(
+  node: WorkflowNodeInstance,
+  analysis: VariableAnalysis,
+  options: WorkflowCompileOptions,
+): PlannedNode['execute'] {
+  const config = configFor(node, NODE_CONFIG_SCHEMAS[KNOWLEDGE_RETRIEVAL_NODE_TYPE]);
+  if (!uuidPattern.test(config.knowledgeBaseId)) {
+    throw new ExecutionError({
+      code: 'INVALID_NODE_CONFIG',
+      nodeId: node.id,
+      message: 'Knowledge Retrieval 节点必须配置有效的知识库 ID。',
+    });
+  }
+  const query = compileValue(config.query, node.id, analysis);
+  const execute = options.executeKnowledge;
+  return async (context) => {
+    if (!execute) {
+      throw new ExecutionError({
+        code: 'KNOWLEDGE_PROVIDER_NOT_CONFIGURED',
+        nodeId: node.id,
+        message: 'Worker 未配置知识库检索执行器。',
+      });
+    }
+    const resolvedQuery = String(query(context)).trim();
+    if (!resolvedQuery) {
+      throw new ExecutionError({
+        code: 'KNOWLEDGE_QUERY_EMPTY',
+        nodeId: node.id,
+        message: '知识库检索问题不能为空。',
+      });
+    }
+    const response = await execute(
+      {
+        datasetId: config.knowledgeBaseId,
+        query: resolvedQuery,
+        topK: config.topK,
+        minScore: config.minScore,
+      },
+      context,
+    );
+    const citationsJson = response.citations.map(citationToJson);
+    const resultsJson = response.results.map((item) => ({
+      ...citationToJson(item),
+      text: item.text,
+    }));
+    const output: JsonValue = {
+      context: response.context,
+      results: resultsJson,
+      citations: citationsJson,
+      hitCount: response.hitCount,
+      notice: response.notice,
+    };
+    return {
+      ports: { output },
+      metadata: {
+        datasetId: response.datasetId,
+        provider: response.provider,
+        model: response.model,
+        dimension: response.dimension,
+        hitCount: response.hitCount,
+        notice: response.notice,
+        citations: citationsJson,
+      },
+    };
+  };
+}
+
 function compileNode(
   node: WorkflowNodeInstance,
   analysis: VariableAnalysis,
@@ -279,6 +365,9 @@ function compileNode(
       case HTTP_REQUEST_NODE_TYPE:
         if (!options.enableHttp) break;
         return compileHttpNode(node, analysis, options);
+      case KNOWLEDGE_RETRIEVAL_NODE_TYPE:
+        if (!options.enableKnowledge) break;
+        return compileKnowledgeNode(node, analysis, options);
       case START_NODE_TYPE:
         configFor(node, NODE_CONFIG_SCHEMAS[node.type]);
         return bind(startExecutor, analysis.definition.inputs);

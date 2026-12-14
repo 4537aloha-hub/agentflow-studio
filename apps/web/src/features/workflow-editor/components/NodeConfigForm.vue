@@ -17,11 +17,18 @@ import type {
 import type { EditorNode } from '../canvas/types';
 import VariablePicker from './VariablePicker.vue';
 
+export interface DatasetOption {
+  id: string;
+  name: string;
+  documentCount: number;
+}
+
 const props = defineProps<{
   workflowId?: string | undefined;
   node: EditorNode;
   canEdit: boolean;
   modelProfileOptions?: readonly string[];
+  datasetOptions?: readonly DatasetOption[];
   variableAnalysis?: VariableAnalysis | null;
 }>();
 const emit = defineEmits<{ applyConfig: [nodeId: string, config: JsonValue] }>();
@@ -602,6 +609,55 @@ function applyConfig() {
             @keyup="rememberSelection(field.key, $event.target as HTMLTextAreaElement)"
             @mouseup="rememberSelection(field.key, $event.target as HTMLTextAreaElement)"
           />
+
+          <div
+            v-else-if="field.key === 'knowledgeBaseId' && datasetOptions?.length"
+            class="editor-dataset-picker"
+          >
+            <select
+              :id="`${fieldId(field.key)}-select`"
+              class="editor-input"
+              :value="
+                datasetOptions.some((item) => item.id === fieldValue(field.key, field.kind))
+                  ? fieldValue(field.key, field.kind)
+                  : ''
+              "
+              :disabled="!canEdit"
+              @change="
+                updateField(field.key, field.kind, ($event.target as HTMLSelectElement).value)
+              "
+            >
+              <option value="">选择当前工作空间的知识库…</option>
+              <option v-for="option in datasetOptions" :key="option.id" :value="option.id">
+                {{ option.name }}（{{ option.documentCount }} 份文档）
+              </option>
+            </select>
+            <input
+              :id="fieldId(field.key)"
+              :ref="(element) => setFieldElement(field.key, element)"
+              class="editor-input"
+              type="text"
+              :value="fieldValue(field.key, field.kind)"
+              :disabled="!canEdit"
+              :required="field.required"
+              :maxlength="field.maxLength"
+              :placeholder="field.placeholder"
+              :aria-invalid="
+                errorsByField[field.key]?.length || variableIssuesByField[field.key]?.length
+                  ? 'true'
+                  : 'false'
+              "
+              :aria-describedby="describedBy(field)"
+              @input="
+                updateField(
+                  field.key,
+                  field.kind,
+                  ($event.target as HTMLInputElement).value,
+                  $event.target as HTMLInputElement,
+                )
+              "
+            />
+          </div>
 
           <input
             v-else

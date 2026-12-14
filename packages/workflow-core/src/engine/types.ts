@@ -1,5 +1,6 @@
 import type { RunEvent } from '@agentflow/event-protocol';
 import type {
+  Citation,
   JsonSchema,
   JsonValue,
   NodeRunStatus,
@@ -77,7 +78,12 @@ export interface ExecutionIssue {
     | 'HTTP_NETWORK_ERROR'
     | 'HTTP_CALL_INDETERMINATE'
     | 'HTTP_REQUEST_MISMATCH'
-    | 'HTTP_NON_SUCCESS_STATUS';
+    | 'HTTP_NON_SUCCESS_STATUS'
+    | 'KNOWLEDGE_PROVIDER_NOT_CONFIGURED'
+    | 'KNOWLEDGE_DATASET_INVALID'
+    | 'KNOWLEDGE_DATASET_FORBIDDEN'
+    | 'KNOWLEDGE_QUERY_EMPTY'
+    | 'KNOWLEDGE_RETRIEVAL_FAILED';
   readonly message: string;
   readonly nodeId?: string;
   readonly reason?: VariableIssueCode;
@@ -202,6 +208,29 @@ export interface HttpNodeResponse {
   readonly durationMs: number;
 }
 
+export interface KnowledgeRetrievalNodeRequest {
+  readonly datasetId: string;
+  readonly query: string;
+  readonly topK: number;
+  readonly minScore: number;
+}
+
+export interface KnowledgeRetrievalMatch extends Citation {
+  readonly text: string;
+}
+
+export interface KnowledgeRetrievalNodeResponse {
+  readonly datasetId: string;
+  readonly context: string;
+  readonly results: readonly KnowledgeRetrievalMatch[];
+  readonly citations: readonly Citation[];
+  readonly hitCount: number;
+  readonly provider: string;
+  readonly model: string;
+  readonly dimension: number;
+  readonly notice: string;
+}
+
 export interface WorkflowCompileOptions {
   readonly enableLlm?: boolean;
   readonly executeLlm?: (
@@ -220,6 +249,11 @@ export interface WorkflowCompileOptions {
     context: NodeExecutionContext,
     callId?: string,
   ) => Promise<HttpNodeResponse>;
+  readonly enableKnowledge?: boolean;
+  readonly executeKnowledge?: (
+    request: KnowledgeRetrievalNodeRequest,
+    context: NodeExecutionContext,
+  ) => Promise<KnowledgeRetrievalNodeResponse>;
 }
 
 export interface NodeExecutor<Type extends string, Config> {

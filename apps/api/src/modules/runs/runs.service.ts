@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -14,7 +15,7 @@ import type { RunEventType } from '@agentflow/event-protocol';
 import { containsRunCredentials, redactRunData } from '@agentflow/shared-types';
 import type { JsonValue } from '@agentflow/shared-types';
 import { RUN_MAX_TIMEOUT_MS } from '@agentflow/run-queue';
-import { AGENT_NODE_TYPE } from '@agentflow/node-contracts';
+import { AGENT_NODE_TYPE, KNOWLEDGE_RETRIEVAL_NODE_TYPE } from '@agentflow/node-contracts';
 import {
   validateWorkflowDefinition,
   validateWorkflowDraftLayout,
@@ -225,6 +226,7 @@ export class RunsService {
           enableLlm: true,
           enableHttp: true,
           enableAgent: true,
+          enableKnowledge: true,
         });
         if (!compiled.ok) {
           const issue = compiled.issues[0];
@@ -232,6 +234,39 @@ export class RunsService {
             code: issue?.code ?? 'INVALID_SNAPSHOT',
             message: issue?.message ?? '工作流无法执行。',
           });
+        }
+        const datasetIds = [
+          ...new Set(
+            snapshot.nodes
+              .filter((node) => node.type === KNOWLEDGE_RETRIEVAL_NODE_TYPE)
+              .map((node) =>
+                typeof node.config === 'object' &&
+                node.config !== null &&
+                !Array.isArray(node.config) &&
+                typeof node.config.knowledgeBaseId === 'string'
+                  ? node.config.knowledgeBaseId.trim()
+                  : '',
+              )
+              .filter(Boolean),
+          ),
+        ];
+        if (datasetIds.length) {
+          const datasets = await tx.dataset.findMany({
+            where: { id: { in: datasetIds } },
+            select: { id: true, workspaceId: true },
+          });
+          if (datasets.some((dataset) => dataset.workspaceId !== workspaceId)) {
+            throw new ForbiddenException({
+              code: 'KNOWLEDGE_DATASET_FORBIDDEN',
+              message: '工作流引用了其他工作空间的知识库，禁止越权检索。',
+            });
+          }
+          if (datasets.length !== datasetIds.length) {
+            throw new UnprocessableEntityException({
+              code: 'KNOWLEDGE_DATASET_INVALID',
+              message: '工作流引用的知识库不存在。',
+            });
+          }
         }
         if (
           snapshot.nodes.some(({ type }) => type === 'core.llm' || type === AGENT_NODE_TYPE) &&

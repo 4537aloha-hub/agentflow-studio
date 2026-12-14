@@ -154,3 +154,17 @@ export const DOCUMENT_STATUSES = [
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 export const KNOWLEDGE_DOCUMENT_STATUSES = DOCUMENT_STATUSES;
 export type KnowledgeDocumentStatus = DocumentStatus;
+
+export interface Citation {
+  datasetId: Identifier;
+  documentId: Identifier;
+  documentName: string;
+  chunkId: Identifier;
+  chunkIndex: number;
+  page?: number;
+  excerpt?: string;
+  sourceStart: number;
+  sourceEnd: number;
+  score: number;
+  indexVersion: number;
+}

@@ -322,12 +322,30 @@ describe('workflow variable types and declarations', () => {
       getVariableType(index, {
         nodeId: 'knowledge',
         outputPort: 'output',
+        path: [{ kind: 'property', name: 'context' }],
+      }),
+    ).toMatchObject({ kind: 'string' });
+    expect(
+      getVariableType(index, {
+        nodeId: 'knowledge',
+        outputPort: 'output',
         path: [
           { kind: 'property', name: 'results' },
           { kind: 'index', index: 0 },
         ],
       }),
-    ).toMatchObject({ kind: 'unknown' });
+    ).toMatchObject({ kind: 'object' });
+    expect(
+      getVariableType(index, {
+        nodeId: 'knowledge',
+        outputPort: 'output',
+        path: [
+          { kind: 'property', name: 'citations' },
+          { kind: 'index', index: 0 },
+          { kind: 'property', name: 'page' },
+        ],
+      }),
+    ).toMatchObject({ kind: 'number', optional: true });
     expect(
       getVariableType(index, {
         nodeId: 'agent',

@@ -2,7 +2,14 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { ApplicationRecord, WorkflowRecord } from '@/api/content';
-import { createWorkflow, listApplications, listWorkflows } from '@/api/content';
+import { createWorkflow, listApplications, listWorkflows, saveWorkflowDraft } from '@/api/content';
+import {
+  END_NODE_TYPE,
+  KNOWLEDGE_RETRIEVAL_NODE_TYPE,
+  LLM_NODE_TYPE,
+  START_NODE_TYPE,
+} from '@agentflow/node-contracts';
+import type { WorkflowDefinition, WorkflowDraftLayout } from '@agentflow/workflow-schema';
 import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/feedback/EmptyState.vue';
 import ErrorState from '@/components/feedback/ErrorState.vue';
@@ -24,6 +31,7 @@ const dialogOpen = ref(false);
 const submitting = ref(false);
 const name = ref('');
 const selectedApplication = ref('');
+const starterTemplate = ref<'blank' | 'rag'>('blank');
 const formError = ref('');
 const canWrite = computed(() =>
   ['owner', 'editor'].includes(workspace.currentWorkspace?.role ?? ''),
@@ -90,9 +98,110 @@ watch(
 );
 function openCreate() {
   name.value = '';
+  starterTemplate.value = 'blank';
   formError.value = '';
   dialogOpen.value = true;
 }
+
+function buildRagStarterDraft(workflowId: string): {
+  definition: WorkflowDefinition;
+  layout: WorkflowDraftLayout;
+} {
+  return {
+    definition: {
+      schemaVersion: '1.0',
+      workflowId,
+      inputs: {
+        type: 'object',
+        properties: { question: { type: 'string' } },
+        required: ['question'],
+        additionalProperties: false,
+      },
+      outputs: { type: 'object', properties: {}, additionalProperties: true },
+      nodes: [
+        {
+          id: 'start',
+          type: START_NODE_TYPE,
+          definitionVersion: 1,
+          config: { name: 'Start', summary: '接收用户问题' },
+        },
+        {
+          id: 'knowledge',
+          type: KNOWLEDGE_RETRIEVAL_NODE_TYPE,
+          definitionVersion: 1,
+          config: {
+            name: 'Knowledge Retrieval',
+            summary: 'pgvector 知识库检索',
+            knowledgeBaseId: '',
+            query: '{{start.output.question}}',
+            topK: 5,
+            minScore: 0,
+          },
+        },
+        {
+          id: 'llm',
+          type: LLM_NODE_TYPE,
+          definitionVersion: 1,
+          config: {
+            name: 'RAG Answer LLM',
+            summary: '基于检索证据生成回答',
+            modelProfileId: 'default',
+            systemPrompt:
+              '你是严谨的企业知识助手。请仅依据提供的检索证据作答，禁止编造不存在的文档名或页码；如果证据不足请明确告知。',
+            prompt: '用户问题：{{start.output.question}}\n\n{{knowledge.output.context}}',
+            temperature: 0.2,
+            maxTokens: 512,
+          },
+        },
+        {
+          id: 'end',
+          type: END_NODE_TYPE,
+          definitionVersion: 1,
+          config: {
+            name: 'End',
+            summary: '输出问答结果',
+            resultTemplate: '{{llm.output.text}}',
+          },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-start-knowledge',
+          source: 'start',
+          sourcePort: 'output',
+          target: 'knowledge',
+          targetPort: 'input',
+        },
+        {
+          id: 'edge-knowledge-llm',
+          source: 'knowledge',
+          sourcePort: 'output',
+          target: 'llm',
+          targetPort: 'input',
+        },
+        {
+          id: 'edge-llm-end',
+          source: 'llm',
+          sourcePort: 'output',
+          target: 'end',
+          targetPort: 'input',
+        },
+      ],
+      settings: { timeoutMs: 30_000, maxSteps: 100 },
+    },
+    layout: {
+      layoutVersion: 1,
+      positions: {
+        start: { x: 80, y: 180 },
+        knowledge: { x: 380, y: 180 },
+        llm: { x: 700, y: 180 },
+        end: { x: 1020, y: 180 },
+      },
+      viewport: { x: 0, y: 0, zoom: 1 },
+    },
+  };
+}
+
 async function submit() {
   const workspaceId = workspace.currentWorkspaceId;
   if (!workspaceId || !canWrite.value || submitting.value) return;
@@ -106,6 +215,17 @@ async function submit() {
     const item = await createWorkflow(workspaceId, selectedApplication.value, {
       name: name.value.trim(),
     });
+    if (starterTemplate.value === 'rag') {
+      const starter = buildRagStarterDraft(item.id);
+      await saveWorkflowDraft(workspaceId, item.id, {
+        expectedRevision: item.draftRevision,
+        definition: starter.definition,
+        layout: starter.layout,
+      });
+      dialogOpen.value = false;
+      await router.push({ name: 'workflow-editor', params: { workflowId: item.id } });
+      return;
+    }
     dialogOpen.value = false;
     await router.push({ name: 'workflow-detail', params: { workflowId: item.id } });
   } catch (cause) {
@@ -222,6 +342,12 @@ async function submit() {
         ><label class="field-label"
           >工作流名称<input v-model="name" class="text-input" maxlength="160" required
         /></label>
+        <label class="field-label"
+          >起始模板<select v-model="starterTemplate" class="text-input">
+            <option value="blank">空白工作流</option>
+            <option value="rag">RAG 文档问答示例（Start → Knowledge Retrieval → LLM → End）</option>
+          </select></label
+        >
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
         <div class="dialog-actions">
           <button class="button button--secondary" type="button" @click="dialogOpen = false">

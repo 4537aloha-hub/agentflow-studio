@@ -5,6 +5,7 @@ import type { VariableAnalysis } from '@agentflow/workflow-core';
 import { START_NODE_TYPE } from '@agentflow/node-contracts';
 import type { EditorEdge, EditorNode } from '../canvas/types';
 import NodeConfigForm from './NodeConfigForm.vue';
+import type { DatasetOption } from './NodeConfigForm.vue';
 import StartInputsEditor from './StartInputsEditor.vue';
 
 const props = defineProps<{
@@ -14,6 +15,7 @@ const props = defineProps<{
   edges: EditorEdge[];
   canEdit: boolean;
   modelProfileOptions?: readonly string[];
+  datasetOptions?: readonly DatasetOption[];
   workflowInputs?: JsonSchema;
   variableAnalysis?: VariableAnalysis | null;
 }>();
@@ -80,6 +82,7 @@ function onApplyConfig(nodeId: string, config: JsonValue) {
         :node="node"
         :can-edit="canEdit"
         :model-profile-options="modelProfileOptions ?? []"
+        :dataset-options="datasetOptions ?? []"
         :variable-analysis="variableAnalysis ?? null"
         @apply-config="onApplyConfig"
       />

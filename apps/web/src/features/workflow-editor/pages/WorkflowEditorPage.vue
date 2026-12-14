@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, w
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { getWorkflow, getWorkflowDraft, saveWorkflowDraft } from '@/api/content';
 import type { WorkflowDraftRecord, WorkflowRecord } from '@/api/content';
+import { listDatasets } from '@/api/datasets';
 import { ApiError } from '@/api/http';
 import ErrorState from '@/components/feedback/ErrorState.vue';
 import LoadingState from '@/components/feedback/LoadingState.vue';
@@ -257,6 +258,7 @@ const modelProfileOptions = computed(() => {
   }
   return [...options];
 });
+const datasetOptions = ref<Array<{ id: string; name: string; documentCount: number }>>([]);
 const selectionCount = computed(
   () => selectedNodes.value.length + edges.value.filter((edge) => edge.selected).length,
 );
@@ -820,6 +822,17 @@ async function load() {
     const mapped = workflowDefinitionToCanvas(storedDraft.definition, storedDraft.layout);
     workflow.value = record;
     draft.value = storedDraft;
+    void listDatasets(workspaceId, 1)
+      .then((page) => {
+        if (currentRequest === requestId) {
+          datasetOptions.value = page.items.map((item) => ({
+            id: item.id,
+            name: item.name,
+            documentCount: item.documentCount,
+          }));
+        }
+      })
+      .catch(() => undefined);
     nodes.value = mapped.nodes;
     edges.value = mapped.edges;
     unmappedEdges.value = mapped.unmappedEdges;
@@ -1358,6 +1371,7 @@ onUnmounted(() => {
         :edges="edges"
         :can-edit="canEditCanvas"
         :model-profile-options="modelProfileOptions"
+        :dataset-options="datasetOptions"
         :workflow-inputs="draft.definition.inputs"
         :variable-analysis="variableAnalysis"
         @apply-config="applyNodeConfig"

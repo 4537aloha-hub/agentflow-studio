@@ -11,6 +11,8 @@ import type {
   EditorNode,
 } from '@/features/workflow-editor/canvas/types';
 import DebugJson from './DebugJson.vue';
+import CitationPanel from './CitationPanel.vue';
+import type { GroundedCitation } from './CitationPanel.vue';
 import { agentStepStatusLabels, eventLabel, replayRun, runLabels, timeText } from './debug-data';
 import type { DebugEvent, DebugNode, DebugNodeSummary, EventPage, Page } from './debug-data';
 import { newRunState, nodeStatusLabels, normalizeRunEvent, runIsTerminal } from './run-state';
@@ -67,7 +69,10 @@ interface ApprovalSummary {
 const approval = shallowRef<ApprovalSummary>();
 const approvalBusy = ref(false);
 const approvalError = ref('');
+const knowledgeCitations = shallowRef<GroundedCitation[]>([]);
+const knowledgeNotice = ref('');
 const replayBusy = ref(false);
+let knowledgeRequest = 0;
 let replayRequest = 0;
 let replayController: AbortController | undefined;
 let subscription: AbortController | undefined;
@@ -187,6 +192,122 @@ const modelMetadata = computed(() => {
   const metadata = output.metadata;
   return metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : null;
 });
+const hasKnowledgeNodes = computed(
+  () =>
+    definition.value?.nodes.some((node) => node.type === 'core.knowledge_retrieval') ||
+    records.value.some((record) => record.nodeType === 'core.knowledge_retrieval'),
+);
+const inspectedCitations = computed<GroundedCitation[]>(() => {
+  if (chosenNode.value?.data.contractNode.type !== 'core.knowledge_retrieval') return [];
+  return extractCitationsFromOutput(
+    inspectResult.value?.output,
+    selectedNode.value,
+    chosenNode.value.data.name,
+  );
+});
+
+function extractCitationsFromOutput(
+  output: JsonValue | null | undefined,
+  nodeId: string,
+  nodeName?: string,
+): GroundedCitation[] {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return [];
+  const ports =
+    output.ports && typeof output.ports === 'object' && !Array.isArray(output.ports)
+      ? (output.ports as Record<string, JsonValue>)
+      : null;
+  const portOutput =
+    ports?.output && typeof ports.output === 'object' && !Array.isArray(ports.output)
+      ? (ports.output as Record<string, JsonValue>)
+      : null;
+  const rawList = Array.isArray(portOutput?.citations) ? portOutput.citations : [];
+  const parsed: GroundedCitation[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const record = item as Record<string, JsonValue>;
+    if (
+      typeof record.datasetId !== 'string' ||
+      typeof record.documentId !== 'string' ||
+      typeof record.documentName !== 'string' ||
+      typeof record.chunkId !== 'string' ||
+      typeof record.chunkIndex !== 'number' ||
+      typeof record.sourceStart !== 'number' ||
+      typeof record.sourceEnd !== 'number' ||
+      typeof record.score !== 'number' ||
+      typeof record.indexVersion !== 'number'
+    )
+      continue;
+    parsed.push({
+      nodeId,
+      ...(nodeName ? { nodeName } : {}),
+      datasetId: record.datasetId,
+      documentId: record.documentId,
+      documentName: record.documentName,
+      chunkId: record.chunkId,
+      chunkIndex: record.chunkIndex,
+      ...(typeof record.page === 'number' && Number.isInteger(record.page) && record.page > 0
+        ? { page: record.page }
+        : {}),
+      ...(typeof record.excerpt === 'string' ? { excerpt: record.excerpt } : {}),
+      sourceStart: record.sourceStart,
+      sourceEnd: record.sourceEnd,
+      score: record.score,
+      indexVersion: record.indexVersion,
+    });
+  }
+  return parsed;
+}
+
+async function loadKnowledgeCitations() {
+  const request = ++knowledgeRequest;
+  const targets = records.value.filter(
+    (item) => item.nodeType === 'core.knowledge_retrieval' && item.status === 'succeeded',
+  );
+  if (!targets.length) {
+    knowledgeCitations.value = [];
+    knowledgeNotice.value = '';
+    return;
+  }
+  try {
+    const attempt = inspectAttempt.value;
+    const pages = await Promise.all(
+      targets.map((target) => {
+        const query = new URLSearchParams({ nodeId: target.nodeId, pageSize: '1' });
+        if (attempt) query.set('attempt', String(attempt));
+        return apiRequest<Page<DebugNode>>(`${base}/nodes?${query}`, { signal: signal() });
+      }),
+    );
+    if (request !== knowledgeRequest || controller.signal.aborted) return;
+    const collected: GroundedCitation[] = [];
+    let notice = '';
+    pages.forEach((page, index) => {
+      const node = page.items[0];
+      const target = targets[index]!;
+      const nodeName = byId.value.get(target.nodeId)?.data.name ?? target.nodeId;
+      collected.push(...extractCitationsFromOutput(node?.output, target.nodeId, nodeName));
+      if (
+        !notice &&
+        node?.output &&
+        typeof node.output === 'object' &&
+        !Array.isArray(node.output)
+      ) {
+        const meta = node.output.metadata;
+        if (
+          meta &&
+          typeof meta === 'object' &&
+          !Array.isArray(meta) &&
+          typeof meta.notice === 'string'
+        ) {
+          notice = meta.notice;
+        }
+      }
+    });
+    knowledgeCitations.value = collected;
+    knowledgeNotice.value = notice;
+  } catch {
+    if (request === knowledgeRequest) knowledgeCitations.value = [];
+  }
+}
 
 async function loadEvents() {
   const request = ++eventRequest;
@@ -218,6 +339,7 @@ async function loadNodes() {
       if (page * 50 >= batch.total) break;
     }
     records.value = result;
+    void loadKnowledgeCitations();
   } catch (cause) {
     if (request === nodeRequest) fail(cause, '节点详情加载失败。');
   }
@@ -553,6 +675,15 @@ onUnmounted(() => {
         />
       </header>
 
+      <section v-if="hasKnowledgeNodes" class="debug-card" aria-label="知识库引用来源">
+        <CitationPanel
+          :workspace-id="workspaceId"
+          :citations="knowledgeCitations"
+          :notice="knowledgeNotice"
+          heading="知识库引用来源与证据溯源"
+        />
+      </section>
+
       <section v-if="approval" class="debug-card approval-card" aria-label="人工审批">
         <h3>Agent 工具审批</h3>
         <p>
@@ -674,6 +805,16 @@ onUnmounted(() => {
               :value="inspectResult?.output ?? null"
               :present="Boolean(inspectResult?.hasOutput)"
             />
+            <template v-if="chosenNode?.data.contractNode.type === 'core.knowledge_retrieval'">
+              <CitationPanel
+                :workspace-id="workspaceId"
+                :citations="inspectedCitations"
+                :notice="
+                  typeof modelMetadata?.notice === 'string' ? modelMetadata.notice : undefined
+                "
+                heading="本节点检索来源"
+              />
+            </template>
             <template v-if="chosenNode?.data.contractNode.type === 'core.llm'">
               <dl>
                 <dt>Provider / Model</dt>

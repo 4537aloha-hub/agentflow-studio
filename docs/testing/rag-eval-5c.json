@@ -1,0 +1,101 @@
+{
+  "version": "5C-v1",
+  "description": "AgentFlow Studio 阶段 5C 知识库检索与引用溯源评测集（包含 TXT、Markdown、双页真实页码 PDF 与无页码纪要，共 6 个正/负向评测问题）。",
+  "documents": [
+    {
+      "id": "doc-handbook-txt",
+      "name": "企业审批与发布规范.txt",
+      "hasPageNumbers": false,
+      "segments": [
+        {
+          "text": "企业工作流审批规范：所有涉及外部 HTTP 写操作的 Agent 工具必须开启人工审批（HITL），审批记录持久化保存且默认有效期为 30 分钟。超时未处理将自动标记为 APPROVAL_EXPIRED 并终止本次运行。"
+        }
+      ]
+    },
+    {
+      "id": "doc-security-md",
+      "name": "Security-SSRF-Policy.md",
+      "hasPageNumbers": false,
+      "segments": [
+        {
+          "text": "# Outbound HTTP Security\nOnly allow-listed HTTPS origins are permitted. Private IP ranges, loopback addresses, link-local metadata endpoints, and 3xx redirects are strictly blocked by SafeHttpClient with DNS pinning."
+        }
+      ]
+    },
+    {
+      "id": "doc-ops-pdf",
+      "name": "AgentFlow-运维手册-5C.pdf",
+      "hasPageNumbers": true,
+      "segments": [
+        {
+          "pageNumber": 1,
+          "text": "运维手册第一页：PostgreSQL 18 搭配 pgvector 0.8.7 提供 384 维余弦相似度向量检索。知识库重建索引时会生成递增版本号，确保检索只命中最新 completed 版本。"
+        },
+        {
+          "pageNumber": 2,
+          "text": "运维手册第二页：Worker 进程通过 BullMQ 消费任务并维护数据库租约锁。遇到 Redis 瞬断时，RunNotifications 会监听 ready 事件自动重新订阅，同时数据库轮询作为兜底。"
+        }
+      ]
+    },
+    {
+      "id": "doc-meeting-unpaged",
+      "name": "季度架构评审纪要.txt",
+      "hasPageNumbers": false,
+      "segments": [
+        {
+          "text": "架构评审结论：无页码文档在 Citation 中不得虚构页码，必须展示文档名、分块编号与字符起止偏移量，便于人工核对原始证据。"
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1-approval-ttl",
+      "question": "人工审批 HITL 默认有效期和超时状态码是什么？",
+      "minScore": 0.1,
+      "expectedDocumentId": "doc-handbook-txt",
+      "expectedEvidence": "APPROVAL_EXPIRED",
+      "expectPage": null
+    },
+    {
+      "id": "q2-ssrf-policy",
+      "question": "SafeHttpClient HTTPS allow-listed origins redirects DNS pinning",
+      "minScore": 0.1,
+      "expectedDocumentId": "doc-security-md",
+      "expectedEvidence": "DNS pinning",
+      "expectPage": null
+    },
+    {
+      "id": "q3-pgvector-page1",
+      "question": "pgvector 0.8.7 余弦相似度 384 维 重建索引 版本号",
+      "minScore": 0.1,
+      "expectedDocumentId": "doc-ops-pdf",
+      "expectedEvidence": "384 维余弦相似度",
+      "expectPage": 1
+    },
+    {
+      "id": "q4-worker-redis-page2",
+      "question": "Worker BullMQ 租约锁 RunNotifications Redis ready 自动重新订阅",
+      "minScore": 0.1,
+      "expectedDocumentId": "doc-ops-pdf",
+      "expectedEvidence": "RunNotifications",
+      "expectPage": 2
+    },
+    {
+      "id": "q5-no-fabricated-page",
+      "question": "无页码文档 Citation 字符起止偏移量 不得虚构页码",
+      "minScore": 0.1,
+      "expectedDocumentId": "doc-meeting-unpaged",
+      "expectedEvidence": "不得虚构页码",
+      "expectPage": null
+    },
+    {
+      "id": "q6-unanswerable-negative",
+      "question": "火星基地核聚变反应堆冷却液配方",
+      "minScore": 0.35,
+      "expectedDocumentId": null,
+      "expectedEvidence": null,
+      "expectPage": null
+    }
+  ]
+}

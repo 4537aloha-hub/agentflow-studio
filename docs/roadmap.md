@@ -1,6 +1,6 @@
 # AgentFlow Studio 路线图
 
-> 依据《AgentFlow_Studio_Codex_32_Stages.md》冻结的 32 阶段计划。状态更新：用户已确认 M4（4A–4D）及 5A 人工验收通过；5B 实施完成、待人工验收；5C 未开始。
+> 依据《AgentFlow_Studio_Codex_32_Stages.md》冻结的 32 阶段计划。状态更新：用户已确认 M4（4A–4D）及 5A、5B 人工验收通过；5C 实施与端到端验证完成、待人工验收；6A 未开始（用户已确认后续顺序为先 6A 再 6C）。
 
 ## 优先级
 
@@ -35,8 +35,8 @@
 | M4 Agent  | 4C    | HITL checkpoint、审批/拒绝/过期和恢复                     | **人工验收通过**；用户于 2026-12-07 明确确认；持久化审批、Checkpoint 恢复与真实 Chrome 批准运行证据见 docs/progress/4C.md                                                                     |
 | M4 Agent  | 4D    | Agent 会话/消息/工具轨迹 UI                               | **人工验收通过**（用户于 2026-12-07 确认 M4 全部通过）；见 docs/progress/4D.md                                                                                                                |
 | M5 RAG    | 5A    | Dataset/Document/FileRecord、上传与状态                   | **人工验收通过**；用户于 2026-12-08 确认；包括 5A-R1 中文文件名与连续上传复验；见 docs/progress/5A.md                                                                                         |
-| M5 RAG    | 5B    | 解析、chunk/overlap、embedding、pgvector                  | **实施完成，待人工验收**；独立解析 Worker、MockEmbedding、pgvector 索引和受控检索测试；见 docs/progress/5B.md                                                                                 |
-| M5 RAG    | 5C    | Knowledge Retrieval、Citation、RAG Demo                   | **未开始**；使用真实文档核对答案来源；不虚构页码                                                                                                                                              |
+| M5 RAG    | 5B    | 解析、chunk/overlap、embedding、pgvector                  | **人工验收通过**（用户于 2026-12-14 确认）；独立解析 Worker、MockEmbedding、pgvector 索引及真实浏览器全链路验收均通过；见 docs/progress/5B.md                                                 |
+| M5 RAG    | 5C    | Knowledge Retrieval、Citation、RAG Demo                   | **实施完成，待人工验收**；Start→Knowledge→LLM→End、Citation 引用溯源与分块高亮预览、6 问评测集、跨 Workspace 403 越权拦截及真实浏览器验收通过；见 docs/progress/5C.md                         |
 | M6 发布   | 6A    | 草稿 revision、不可变 WorkflowVersion、回滚/diff          | Run 固定版本；回滚创建新版本、不改历史                                                                                                                                                        |
 | M6 发布   | 6B    | WebApp、版本调用 API、访问控制                            | 发布版本实际调用；默认私有、token 明文仅显示一次                                                                                                                                              |
 | M6 发布   | 6C    | 运行指标、成本/usage、分析 UI                             | 查询与统计一致；未知价格显示不可计算                                                                                                                                                          |
