@@ -1,0 +1,36 @@
+{
+  "name": "@agentflow/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.18.x"
+  },
+  "scripts": {
+    "predev": "pnpm --filter \"@agentflow/worker^...\" run build",
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "start": "node dist/main.js",
+    "build": "tsc -p tsconfig.json",
+    "build:integration": "tsc -p tsconfig.integration.json",
+    "test:integration": "tsx scripts/run-integration-tests.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@agentflow/database": "workspace:*",
+    "@agentflow/document-indexing": "workspace:*",
+    "@agentflow/event-protocol": "workspace:*",
+    "@agentflow/node-contracts": "workspace:*",
+    "@agentflow/run-queue": "workspace:*",
+    "@agentflow/shared-types": "workspace:*",
+    "@agentflow/workflow-core": "workspace:*",
+    "@agentflow/workflow-schema": "workspace:*",
+    "dotenv": "18.0.10",
+    "ipaddr.js": "2.5.0",
+    "pdfjs-dist": "6.5.438",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "4.23.15"
+  }
+}

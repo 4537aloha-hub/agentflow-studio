@@ -1,0 +1,31 @@
+# Dependencies and package-manager state
+node_modules/
+.pnpm-store/
+
+# Build output and test artifacts
+var/
+dist/
+apps/worker/dist-integration/
+coverage/
+.turbo/
+*.tsbuildinfo
+playwright-report/
+test-results/
+packages/database/src/generated/prisma/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Operating system and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

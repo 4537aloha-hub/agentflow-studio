@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist-integration",
+    "types": ["node"],
+    "noEmit": false
+  },
+  "include": ["src/**/*.ts", "tests/fixtures/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "tests/**/*.test.ts"]
+}

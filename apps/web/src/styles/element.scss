@@ -1,0 +1,16 @@
+.el-tag {
+  border-radius: var(--af-radius-sm);
+  font-weight: var(--af-font-weight-medium);
+}
+
+.el-button {
+  min-height: 36px;
+  border-radius: var(--af-radius-sm);
+  font-weight: var(--af-font-weight-medium);
+}
+
+.el-button:focus-visible,
+.el-tag:focus-visible {
+  outline: 3px solid rgb(70 95 158 / 32%);
+  outline-offset: 2px;
+}

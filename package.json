@@ -1,0 +1,49 @@
+{
+  "name": "agentflow-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.30.3",
+  "engines": {
+    "node": "24.18.x",
+    "pnpm": "10.30.3"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @agentflow/web dev",
+    "dev:api": "pnpm --filter @agentflow/api dev",
+    "dev:worker": "pnpm --filter @agentflow/worker dev",
+    "infra:config": "docker compose --env-file .env --project-name agentflow-studio-local -f infrastructure/docker/compose.yaml config --quiet",
+    "infra:up": "docker compose --env-file .env --project-name agentflow-studio-local -f infrastructure/docker/compose.yaml up -d",
+    "infra:down": "docker compose --env-file .env --project-name agentflow-studio-local -f infrastructure/docker/compose.yaml down",
+    "infra:status": "docker compose --env-file .env --project-name agentflow-studio-local -f infrastructure/docker/compose.yaml ps",
+    "infra:logs": "docker compose --env-file .env --project-name agentflow-studio-local -f infrastructure/docker/compose.yaml logs -f",
+    "db:generate": "pnpm --filter @agentflow/database db:generate",
+    "db:format": "pnpm --filter @agentflow/database db:format",
+    "db:migrate": "pnpm --filter @agentflow/database db:migrate",
+    "db:status": "pnpm --filter @agentflow/database db:status",
+    "db:seed": "pnpm --filter @agentflow/database db:seed",
+    "db:test": "pnpm --filter @agentflow/database db:test && pnpm --filter @agentflow/worker build:integration && pnpm --filter @agentflow/worker test:integration && pnpm --filter @agentflow/api test:integration",
+    "redis:test": "pnpm --filter @agentflow/api test:integration",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r run build && pnpm -r run typecheck",
+    "test": "pnpm -r run build && pnpm -r --if-present run test",
+    "build": "pnpm -r run build",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,vue,scss,json,yaml,yml,md}\" \"!**/node_modules/**\" \"!**/dist/**\" \"!pnpm-lock.yaml\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,vue,scss,json,yaml,yml,md}\" \"!**/node_modules/**\" \"!**/dist/**\" \"!pnpm-lock.yaml\""
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@stylistic/eslint-plugin": "5.10.0",
+    "@typescript-eslint/parser": "8.73.0",
+    "@types/node": "24.13.6",
+    "eslint": "10.15.0",
+    "eslint-plugin-vue": "10.12.1",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "sass": "1.108.2",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  }
+}

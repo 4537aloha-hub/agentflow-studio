@@ -1,0 +1,47 @@
+{
+  "name": "@agentflow/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.18.x"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "predev": "pnpm --filter \"@agentflow/api^...\" run build",
+    "start": "node dist/main.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:integration": "tsx scripts/run-integration-tests.ts"
+  },
+  "dependencies": {
+    "@agentflow/database": "workspace:*",
+    "@agentflow/document-indexing": "workspace:*",
+    "@agentflow/event-protocol": "workspace:*",
+    "@agentflow/node-contracts": "workspace:*",
+    "@agentflow/run-queue": "workspace:*",
+    "@agentflow/shared-types": "workspace:*",
+    "@agentflow/workflow-core": "workspace:*",
+    "@agentflow/workflow-schema": "workspace:*",
+    "@nestjs/common": "12.6.0",
+    "@nestjs/core": "12.6.0",
+    "@nestjs/platform-express": "12.6.0",
+    "@nestjs/throttler": "6.8.0",
+    "argon2": "0.45.2",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "cookie-parser": "1.4.7",
+    "dotenv": "18.0.10",
+    "file-type": "22.3.0",
+    "ioredis": "5.11.1",
+    "jose": "6.2.18",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "tsx": "4.23.15"
+  }
+}
