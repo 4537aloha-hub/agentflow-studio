@@ -116,8 +116,9 @@ const recoveredLocalDrafts = new Map<string, LocalDraftScope>();
 let conflictBaseRevision: number | null = null;
 let mutationSequence = 0;
 let suppressStateEffects = false;
-let movingNodes = false;
+const movingNodes = ref(false);
 let localBackupTimer: ReturnType<typeof setTimeout> | null = null;
+let viewportSyncTimer: ReturnType<typeof setTimeout> | null = null;
 const history = new EditorHistory(100);
 
 function selectRun(runId: string) {
@@ -166,10 +167,57 @@ const selectedNodes = computed(() => nodes.value.filter((node) => node.selected)
 const selectedNode = computed(() =>
   selectedNodes.value.length === 1 ? (selectedNodes.value[0] ?? null) : null,
 );
+let cachedDefDraft: WorkflowDefinition | null = null;
+let cachedDefEdges: EditorEdge[] | null = null;
+let cachedDefUnmappedEdges: WorkflowEdge[] | null = null;
+let cachedDefNodeRefs: Array<{ id: string; contractNode: EditorNode['data']['contractNode'] }> = [];
+let cachedDefinition: WorkflowDefinition | null = null;
+
 const currentDefinition = computed<WorkflowDefinition | null>(() => {
-  if (!draft.value) return null;
-  const definition = canvasToWorkflowDefinition(draft.value.definition, nodes.value, edges.value);
-  return { ...definition, edges: [...definition.edges, ...unmappedEdges.value] };
+  const currentDraft = draft.value;
+  if (!currentDraft) {
+    cachedDefDraft = null;
+    cachedDefEdges = null;
+    cachedDefUnmappedEdges = null;
+    cachedDefNodeRefs = [];
+    cachedDefinition = null;
+    return null;
+  }
+  const currentNodes = nodes.value;
+  const currentEdges = edges.value;
+  const currentUnmapped = unmappedEdges.value;
+  if (
+    cachedDefinition &&
+    cachedDefDraft === currentDraft.definition &&
+    cachedDefEdges === currentEdges &&
+    cachedDefUnmappedEdges === currentUnmapped &&
+    cachedDefNodeRefs.length === currentNodes.length
+  ) {
+    let sameNodes = true;
+    for (let i = 0; i < currentNodes.length; i += 1) {
+      const node = currentNodes[i]!;
+      const prev = cachedDefNodeRefs[i]!;
+      if (node.id !== prev.id || node.data.contractNode !== prev.contractNode) {
+        sameNodes = false;
+        break;
+      }
+    }
+    if (sameNodes) return cachedDefinition;
+  }
+  const definition = canvasToWorkflowDefinition(
+    currentDraft.definition,
+    currentNodes,
+    currentEdges,
+  );
+  cachedDefDraft = currentDraft.definition;
+  cachedDefEdges = currentEdges;
+  cachedDefUnmappedEdges = currentUnmapped;
+  cachedDefNodeRefs = currentNodes.map((node) => ({
+    id: node.id,
+    contractNode: node.data.contractNode,
+  }));
+  cachedDefinition = { ...definition, edges: [...definition.edges, ...currentUnmapped] };
+  return cachedDefinition;
 });
 const graphSemanticKey = computed(() => {
   const definition = currentDefinition.value;
@@ -266,20 +314,94 @@ const publishedVersionSignal = ref(0);
 const selectionCount = computed(
   () => selectedNodes.value.length + edges.value.filter((edge) => edge.selected).length,
 );
+let cachedPositionsDef: WorkflowDefinition | null = null;
+let cachedPositionsSnapshot: Array<{ id: string; x: number; y: number }> = [];
+let cachedHistorySerialized = '';
+let cachedSerializedDef: WorkflowDefinition | null = null;
+let cachedSerializedPositions: Array<{ id: string; x: number; y: number }> = [];
+let cachedSerializedViewport: CanvasViewport | null = null;
+let cachedSerializedState = '';
+
+function sameNodePositions(
+  currentNodes: EditorNode[],
+  previous: Array<{ id: string; x: number; y: number }>,
+): boolean {
+  if (currentNodes.length !== previous.length) return false;
+  for (let i = 0; i < currentNodes.length; i += 1) {
+    const node = currentNodes[i]!;
+    const prev = previous[i]!;
+    if (node.id !== prev.id || node.position.x !== prev.x || node.position.y !== prev.y) {
+      return false;
+    }
+  }
+  return true;
+}
+
 const serializedState = computed(() => {
-  if (!currentDefinition.value || !draft.value) return '';
-  return JSON.stringify({
-    definition: currentDefinition.value,
-    layout: canvasToWorkflowLayout(nodes.value, viewport.value),
+  if (!currentDefinition.value || !draft.value) {
+    cachedSerializedDef = null;
+    cachedSerializedPositions = [];
+    cachedSerializedViewport = null;
+    cachedSerializedState = '';
+    return '';
+  }
+  if (movingNodes.value) return cachedSerializedState;
+  const def = currentDefinition.value;
+  const currentNodes = nodes.value;
+  const vp = viewport.value;
+  if (
+    cachedSerializedState &&
+    cachedSerializedDef === def &&
+    cachedSerializedViewport &&
+    cachedSerializedViewport.x === vp.x &&
+    cachedSerializedViewport.y === vp.y &&
+    cachedSerializedViewport.zoom === vp.zoom &&
+    sameNodePositions(currentNodes, cachedSerializedPositions)
+  ) {
+    return cachedSerializedState;
+  }
+  cachedSerializedDef = def;
+  cachedSerializedPositions = currentNodes.map((node) => ({
+    id: node.id,
+    x: node.position.x,
+    y: node.position.y,
+  }));
+  cachedSerializedViewport = { x: vp.x, y: vp.y, zoom: vp.zoom };
+  cachedSerializedState = JSON.stringify({
+    definition: def,
+    layout: canvasToWorkflowLayout(currentNodes, vp),
   });
+  return cachedSerializedState;
 });
 const historySerializedState = computed(() => {
-  if (!currentDefinition.value) return '';
-  const positions = Object.fromEntries(nodes.value.map((node) => [node.id, { ...node.position }]));
-  return JSON.stringify({
-    definition: currentDefinition.value,
+  if (!currentDefinition.value) {
+    cachedPositionsDef = null;
+    cachedPositionsSnapshot = [];
+    cachedHistorySerialized = '';
+    return '';
+  }
+  if (movingNodes.value) return cachedHistorySerialized;
+  const def = currentDefinition.value;
+  const currentNodes = nodes.value;
+  if (
+    cachedHistorySerialized &&
+    cachedPositionsDef === def &&
+    sameNodePositions(currentNodes, cachedPositionsSnapshot)
+  ) {
+    return cachedHistorySerialized;
+  }
+  cachedPositionsDef = def;
+  cachedPositionsSnapshot = currentNodes.map((node) => ({
+    id: node.id,
+    x: node.position.x,
+    y: node.position.y,
+  }));
+  const positions = Object.fromEntries(currentNodes.map((node) => [node.id, { ...node.position }]));
+  cachedHistorySerialized = JSON.stringify({
+    definition: def,
     layout: { layoutVersion: 1, positions },
   });
+  return cachedHistorySerialized;
 });
 const isDirty = computed(
   () => canEditCanvas.value && baseline.value !== '' && serializedState.value !== baseline.value,
@@ -478,7 +600,7 @@ function clearLocalSnapshot(scope = activeScope): void {
 }
 
 function scheduleLocalSnapshot(snapshot: WorkflowDraftRecordSnapshot, baseRevision: number): void {
-  if (movingNodes) return;
+  if (movingNodes.value) return;
   const scope = activeScope;
   const contextId = activeContextId;
   if (!scope || !contextId) return;
@@ -496,6 +618,10 @@ function handleSaveSuccess(
   if (request.contextId !== activeContextId || !draft.value) return;
   draft.value = { ...draft.value, revision: result.revision };
   baseline.value = JSON.stringify(request.snapshot);
+  if (viewportSyncTimer !== null) {
+    clearTimeout(viewportSyncTimer);
+    viewportSyncTimer = null;
+  }
   saveError.value = '';
   conflictBaseRevision = null;
   const current = parseSnapshot(snapshotState());
@@ -551,7 +677,7 @@ function handlePersistentMutation(): void {
     !activeScope ||
     !activeContextId ||
     !canEditRole.value ||
-    movingNodes ||
+    movingNodes.value ||
     pendingRecovery.value
   )
     return;
@@ -713,6 +839,10 @@ async function reloadServerDraftAndDiscardLocal(): Promise<void> {
     conflictBaseRevision = null;
     pendingRecovery.value = null;
     recoveryError.value = '';
+    if (viewportSyncTimer !== null) {
+      clearTimeout(viewportSyncTimer);
+      viewportSyncTimer = null;
+    }
     saveError.value = '';
     saveQueue.setContext(activeContextId);
     clearLocalSnapshot();
@@ -747,6 +877,10 @@ async function load() {
   mutationSequence = 0;
   pendingRecovery.value = null;
   recoveryError.value = '';
+  if (viewportSyncTimer !== null) {
+    clearTimeout(viewportSyncTimer);
+    viewportSyncTimer = null;
+  }
   saveError.value = '';
   backupNotice.value = '';
   suppressStateEffects = true;
@@ -921,13 +1055,13 @@ function removeGraphEdge(edgeId: string) {
 
 function beginNodeMove(): void {
   if (!canEditCanvas.value) return;
-  movingNodes = true;
+  movingNodes.value = true;
   history.beginGroup();
 }
 
 function finishNodeMove(): void {
-  if (!movingNodes) return;
-  movingNodes = false;
+  if (!movingNodes.value) return;
+  movingNodes.value = false;
   const snapshot = parseSnapshot(serializedState.value);
   if (snapshot && isDirty.value) persistLocalSnapshot(snapshot, draft.value?.revision ?? 1);
   handlePersistentMutation();
@@ -1060,9 +1194,11 @@ function handleResize() {
   isMobile.value = window.innerWidth <= 760;
 }
 
+let lastSyncedHistorySerialized = '';
 watch(
   historySerializedState,
   (serialized) => {
+    lastSyncedHistorySerialized = serialized;
     if (!serialized || loading.value || suppressStateEffects) return;
     const snapshot = snapshotFromHistory(serialized);
     if (snapshot) {
@@ -1073,11 +1209,26 @@ watch(
   { flush: 'sync' },
 );
 
+let lastPersistedHistorySerialized = '';
 watch(
   serializedState,
   (serialized, previous) => {
     if (!serialized || serialized === previous || suppressStateEffects) return;
-    handlePersistentMutation();
+    const historyChanged = lastSyncedHistorySerialized !== lastPersistedHistorySerialized;
+    lastPersistedHistorySerialized = lastSyncedHistorySerialized;
+    if (historyChanged) {
+      if (viewportSyncTimer !== null) {
+        clearTimeout(viewportSyncTimer);
+        viewportSyncTimer = null;
+      }
+      handlePersistentMutation();
+      return;
+    }
+    if (viewportSyncTimer !== null) clearTimeout(viewportSyncTimer);
+    viewportSyncTimer = setTimeout(() => {
+      viewportSyncTimer = null;
+      handlePersistentMutation();
+    }, 240);
   },
   { flush: 'sync' },
 );
@@ -1205,6 +1356,10 @@ onUnmounted(() => {
   if (localBackupTimer) {
     clearTimeout(localBackupTimer);
     localBackupTimer = null;
+  }
+  if (viewportSyncTimer) {
+    clearTimeout(viewportSyncTimer);
+    viewportSyncTimer = null;
   }
   saveQueue.dispose();
 });

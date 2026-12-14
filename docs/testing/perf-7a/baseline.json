@@ -1,0 +1,92 @@
+{
+  "label": "baseline",
+  "measuredAt": "2026-12-14T16:14:29.819Z",
+  "environment": {
+    "platform": "win32 10.0.26300",
+    "cpu": "AMD Ryzen 9 4900HS with Radeon Graphics",
+    "cpuCores": 16,
+    "totalRamGB": 23.4,
+    "nodeVersion": "v24.18.0",
+    "browser": "Chrome/153.0.8010.53",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+    "viewport": "1440x900"
+  },
+  "fixtures": {
+    "nodes": 100,
+    "edges": 150,
+    "streamEvents": 1000,
+    "longLogLines": 5000,
+    "longLogBytes": 846662
+  },
+  "canvasEditor100x150": {
+    "loadMs": 1516,
+    "initialDomNodes": 2172,
+    "renderedFlowNodes": 100,
+    "renderedFlowEdges": 150,
+    "selectLatency": {
+      "count": 7,
+      "avgMs": 59.75,
+      "p50Ms": 49.85,
+      "p95Ms": 90.05,
+      "maxMs": 90.05
+    },
+    "dragStepLatency": {
+      "count": 60,
+      "avgMs": 35.85,
+      "p50Ms": 33.75,
+      "p95Ms": 48.4,
+      "maxMs": 71.75
+    },
+    "dragAndZoomFrames": {
+      "count": 219,
+      "avgMs": 16.69,
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 33.3,
+      "over16msCount": 56,
+      "over33msCount": 0
+    },
+    "longTasks": {
+      "count": 0,
+      "totalMs": 0,
+      "maxMs": 0
+    },
+    "heapMB": {
+      "initial": 14.38,
+      "afterInteraction": 23.74
+    }
+  },
+  "runDebug1000EventsLongLog": {
+    "loadAndSseBurstMs": 1730,
+    "streamFrames": {
+      "count": 78,
+      "avgMs": 19.56,
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 166.7,
+      "over16msCount": 39,
+      "over33msCount": 2
+    },
+    "streamLongTasks": {
+      "count": 2,
+      "totalMs": 228,
+      "maxMs": 132
+    },
+    "domNodes": 7686,
+    "timelineItemDomCount": 1000,
+    "inspectCollapsedLongLogMs": 48,
+    "preRenderedLogPresWhileCollapsed": 4,
+    "expandLongLogMs": 51.51,
+    "timelineScrollFrames": {
+      "count": 25,
+      "avgMs": 16.27,
+      "p50Ms": 16.7,
+      "p95Ms": 16.7,
+      "maxMs": 16.7
+    },
+    "heapMB": {
+      "initial": 29.27,
+      "afterLogAndScroll": 37.74
+    }
+  }
+}

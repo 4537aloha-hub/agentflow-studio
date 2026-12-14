@@ -12,6 +12,7 @@ import type {
 } from '@/features/workflow-editor/canvas/types';
 import DebugJson from './DebugJson.vue';
 import CitationPanel from './CitationPanel.vue';
+import VirtualList from '@/components/common/VirtualList.vue';
 import type { GroundedCitation } from './CitationPanel.vue';
 import { agentStepStatusLabels, eventLabel, replayRun, runLabels, timeText } from './debug-data';
 import type { DebugEvent, DebugNode, DebugNodeSummary, EventPage, Page } from './debug-data';
@@ -175,18 +176,22 @@ const statistics = computed(() => {
     skipped: status.filter((value) => value === 'skipped').length,
   };
 });
-const timeline = computed(() =>
-  (eventPage.value?.items ?? [])
-    .map((row) => {
-      const event = normalizeRunEvent(row);
-      return {
-        ...event,
-        timestamp: row.timestamp,
-        nodeName: event.nodeId ? (byId.value.get(event.nodeId)?.data.name ?? event.nodeId) : '',
-      };
-    })
-    .filter((event) => !filter.value || event.nodeId === filter.value),
+const normalizedTimeline = computed(() =>
+  (eventPage.value?.items ?? []).map((row) => {
+    const event = normalizeRunEvent(row);
+    return {
+      ...event,
+      timestamp: row.timestamp,
+      nodeName: event.nodeId ? (byId.value.get(event.nodeId)?.data.name ?? event.nodeId) : '',
+    };
+  }),
 );
+const timeline = computed(() =>
+  filter.value
+    ? normalizedTimeline.value.filter((event) => event.nodeId === filter.value)
+    : normalizedTimeline.value,
+);
+const useVirtualTimeline = computed(() => timeline.value.length > 40);
 const modelMetadata = computed(() => {
   const output = inspectResult.value?.output;
   if (!output || typeof output !== 'object' || Array.isArray(output)) return null;
@@ -912,6 +917,43 @@ onUnmounted(() => {
           </button>
         </div>
         <p v-if="!timeline.length">当前页没有匹配事件。</p>
+        <VirtualList
+          v-else-if="useVirtualTimeline"
+          :items="timeline"
+          :item-height="42"
+          :height="420"
+          :overscan="6"
+          :get-key="(event) => event.seq"
+        >
+          <template #default="{ item: event }">
+            <div class="virtual-timeline-item">
+              <button
+                type="button"
+                class="editor-button editor-button--secondary"
+                :disabled="replayBusy"
+                :aria-label="`回放到事件 ${event.seq}`"
+                @click="inspectReplay(event.seq)"
+              >
+                #{{ event.seq }}
+              </button>
+              <time :datetime="event.timestamp">{{ timeText(event.timestamp) }}</time>
+              <span>{{ eventLabel(event.type) }}</span>
+              <button
+                v-if="event.nodeId"
+                type="button"
+                class="timeline-node"
+                @click="locate(event.nodeId, event.attempt)"
+              >
+                {{ event.nodeName }}
+              </button>
+              <small v-if="event.attempt">尝试 {{ event.attempt }}</small>
+              <small v-if="event.code === 'BRANCH_NOT_ACTIVATED'">分支未激活</small>
+              <small v-else-if="event.code === 'RUN_STOPPED'">运行已停止</small>
+              <small v-else-if="event.code">{{ event.code }}</small>
+              <small v-else-if="event.type === 'node.skipped'">历史记录未提供跳过原因</small>
+            </div>
+          </template>
+        </VirtualList>
         <ol v-else class="timeline">
           <li v-for="event in timeline" :key="event.seq">
             <button
@@ -989,7 +1031,8 @@ dd {
   min-height: 0;
 }
 .debug-actions,
-.timeline li {
+.timeline li,
+.virtual-timeline-item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1000,9 +1043,17 @@ dd {
   padding: 0;
   margin: 10px 0 0;
 }
-.timeline li {
+.timeline li,
+.virtual-timeline-item {
   padding: 6px 0;
   border-bottom: 1px solid var(--af-color-border);
+}
+.virtual-timeline-item {
+  flex-wrap: nowrap;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .timeline-node {
   border: 0;

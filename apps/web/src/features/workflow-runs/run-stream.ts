@@ -2,6 +2,7 @@ import { ApiError, apiFetch, apiRequest } from '@/api/http';
 import { readSse } from '@agentflow/stream-client';
 import type { NodeRunStatus, WorkflowRunStatus } from '@agentflow/shared-types';
 import type { JsonValue } from '@agentflow/shared-types';
+import { createFrameBatcher } from './event-batcher';
 import { acceptEvent, decodeRunEvent, newRunState, runIsTerminal } from './run-state';
 import type { RunState } from './run-state';
 
@@ -88,6 +89,9 @@ export async function subscribeRun(
   let rewound = false;
   let initialized = false;
   let synchronized = false;
+  const stateBatcher = createFrameBatcher(() => {
+    if (!signal.aborted) callbacks.state();
+  });
 
   async function snapshots() {
     const detail = await apiRequest<RunSummary>(base, {
@@ -122,13 +126,17 @@ export async function subscribeRun(
     state.status = detail.status;
     if (nodes.size) state.nodes = nodes;
     synchronized = true;
+    stateBatcher.cancel();
     callbacks.state();
     callbacks.connection('ended');
   }
 
   while (!signal.aborted && !synchronized) {
     const attempt = new AbortController();
-    const cleanup = () => attempt.abort();
+    const cleanup = () => {
+      stateBatcher.cancel();
+      attempt.abort();
+    };
     signal.addEventListener('abort', cleanup, { once: true });
     let idle: ReturnType<typeof setTimeout> | undefined;
     const keepalive = () => {
@@ -177,13 +185,16 @@ export async function subscribeRun(
         const previous = state.seq;
         const decoded = decodeRunEvent(message);
         acceptEvent(state, decoded);
-        if (state.seq !== previous && decoded.type !== 'node.delta') callbacks.state();
+        if (state.seq !== previous && decoded.type !== 'node.delta') {
+          stateBatcher.schedule();
+        }
         if (runIsTerminal(state.status)) break;
       }
       if (runIsTerminal(state.status)) {
         await syncTerminal();
         return;
       }
+      stateBatcher.flushNow();
       if (signal.aborted) return;
     } catch (error) {
       if (signal.aborted) return;
@@ -200,6 +211,7 @@ export async function subscribeRun(
         state.pending.clear();
       }
     } finally {
+      stateBatcher.cancel();
       clearTimeout(idle);
       attempt.abort();
       signal.removeEventListener('abort', cleanup);

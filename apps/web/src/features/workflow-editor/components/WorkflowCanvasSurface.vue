@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Background, Controls, MiniMap, VueFlow, useVueFlow } from '@xyflow/vue';
 import type { Connection, EdgeChangeset, IsValidConnection, NodeChangeset } from '@xyflow/vue';
 import { isPaletteNodeType } from '@agentflow/node-contracts';
@@ -28,23 +28,50 @@ const emit = defineEmits<{
 }>();
 
 const canvasElement = ref<HTMLElement | null>(null);
+const hasRealViewport = ref(false);
 const connectionHint = ref('');
 const { screenToFlowPosition, fitView, zoomIn, zoomOut } = useVueFlow<EditorNode, EditorEdge>();
 const nodeTypes = workflowNodeComponents;
+const onlyRenderVisible = computed(() => hasRealViewport.value && nodes.value.length >= 25);
+
+let resizeObserver: ResizeObserver | null = null;
+function syncViewportAvailability() {
+  const el = canvasElement.value;
+  hasRealViewport.value = Boolean(el && el.clientWidth > 0 && el.clientHeight > 0);
+}
+onMounted(() => {
+  syncViewportAvailability();
+  if (typeof ResizeObserver !== 'undefined' && canvasElement.value) {
+    resizeObserver = new ResizeObserver(syncViewportAvailability);
+    resizeObserver.observe(canvasElement.value);
+  }
+});
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+});
+
 function onNodesChange(changes: NodeChangeset<EditorNode>) {
-  const previousIds = new Set(nodes.value.map((node) => node.id));
-  const next = changes.applyTo(nodes.value);
-  const nextIds = new Set(next.map((node) => node.id));
-  const removedIds = props.canEdit ? [...previousIds].filter((id) => !nextIds.has(id)) : [];
-  if (removedIds.length) emit('nodesRemoveStart');
+  const current = nodes.value;
+  const next = changes.applyTo(current);
+  let removedIds: string[] = [];
+  if (props.canEdit && next.length < current.length) {
+    const nextIds = new Set(next.map((node) => node.id));
+    removedIds = current.filter((node) => !nextIds.has(node.id)).map((node) => node.id);
+    if (removedIds.length) emit('nodesRemoveStart');
+  }
   if (props.canEdit) {
     nodes.value = next;
   } else {
-    const selectedById = new Map(next.map((node) => [node.id, node.selected]));
-    nodes.value = nodes.value.map((node) => ({
-      ...node,
-      selected: selectedById.get(node.id) ?? false,
-    }));
+    const selectedById = new Map(next.map((node) => [node.id, Boolean(node.selected)]));
+    let changed = false;
+    const updated = current.map((node) => {
+      const nextSelected = selectedById.get(node.id) ?? false;
+      if (Boolean(node.selected) === nextSelected) return node;
+      changed = true;
+      return { ...node, selected: nextSelected };
+    });
+    if (changed) nodes.value = updated;
   }
   if (removedIds.length) {
     const removed = new Set(removedIds);
@@ -56,14 +83,20 @@ function onNodesChange(changes: NodeChangeset<EditorNode>) {
 }
 
 function onEdgesChange(changes: EdgeChangeset<EditorEdge>) {
-  const next = changes.applyTo(edges.value);
-  if (props.canEdit) edges.value = next;
-  else {
-    const selectedById = new Map(next.map((edge) => [edge.id, edge.selected]));
-    edges.value = edges.value.map((edge) => ({
-      ...edge,
-      selected: selectedById.get(edge.id) ?? false,
-    }));
+  const current = edges.value;
+  const next = changes.applyTo(current);
+  if (props.canEdit) {
+    edges.value = next;
+  } else {
+    const selectedById = new Map(next.map((edge) => [edge.id, Boolean(edge.selected)]));
+    let changed = false;
+    const updated = current.map((edge) => {
+      const nextSelected = selectedById.get(edge.id) ?? false;
+      if (Boolean(edge.selected) === nextSelected) return edge;
+      changed = true;
+      return { ...edge, selected: nextSelected };
+    });
+    if (changed) edges.value = updated;
   }
 }
 
@@ -170,6 +203,7 @@ defineExpose({ fit, focusNode, zoomIn: zoomInOneStep, zoomOut: zoomOutOneStep, a
       :nodes-draggable="canEdit"
       :nodes-connectable="canEdit"
       :elements-selectable="true"
+      :only-render-visible-elements="onlyRenderVisible"
       :is-valid-connection="isValid"
       pan-on-drag
       selection-key-code="Shift"

@@ -224,10 +224,18 @@ function mountDetail(
   });
 }
 
+async function expandDebugJsonPanels(wrapper: ReturnType<typeof mountDetail>) {
+  for (const details of wrapper.findAll('details.debug-json')) {
+    (details.element as HTMLDetailsElement).open = true;
+    await details.trigger('toggle');
+  }
+}
+
 it('shows read-only snapshot, multiple outputs and escaped bounded node values for viewer', async () => {
   const wrapper = mountDetail();
   await flushPromises();
   expect(wrapper.text()).toContain('固定流程');
+  await expandDebugJsonPanels(wrapper);
   expect(wrapper.text()).toContain('end-1');
   expect(wrapper.text()).toContain('end-2');
   expect(wrapper.find('[data-editable="false"]').exists()).toBe(true);
@@ -238,6 +246,10 @@ it('shows read-only snapshot, multiple outputs and escaped bounded node values f
   expect(node).toBeDefined();
   await node!.trigger('click');
   await flushPromises();
+  expect(
+    wrapper.get('aside[aria-label="节点执行详情"]').findAll('details.debug-json pre'),
+  ).toHaveLength(0);
+  await expandDebugJsonPanels(wrapper);
   expect(wrapper.text()).toContain('Token usage 未提供');
   expect(wrapper.text()).toContain('24,000');
   expect(wrapper.text()).toContain('<img');
@@ -263,6 +275,7 @@ it('shows persisted Agent model and tool steps with the actual tool result', asy
   expect(node).toBeDefined();
   await node!.trigger('click');
   await flushPromises();
+  await expandDebugJsonPanels(wrapper);
   expect(wrapper.text()).toContain('Agent Step Trace');
   expect(wrapper.text()).toContain('模型调用');
   expect(wrapper.text()).toContain('calculator');
@@ -275,6 +288,7 @@ it('shows persisted Agent model and tool steps with the actual tool result', asy
 it('shows approval details as read-only to viewers', async () => {
   const wrapper = mountDetail(false, 'waiting_approval', 'core.agent', 'pending');
   await flushPromises();
+  await expandDebugJsonPanels(wrapper);
   expect(wrapper.get('[aria-label="人工审批"]').text()).toContain('http_get');
   expect(wrapper.text()).toContain('已校验工具参数（敏感值已脱敏）');
   expect(wrapper.text()).toContain('[redacted]');

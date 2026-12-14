@@ -1,4 +1,4 @@
-import type { Component } from 'vue';
+import { markRaw, type Component } from 'vue';
 import {
   AGENT_NODE_TYPE,
   CONDITION_NODE_TYPE,
@@ -23,21 +23,21 @@ import StartNode from '../components/nodes/StartNode.vue';
 import TemplateNode from '../components/nodes/TemplateNode.vue';
 import UnknownNode from '../components/nodes/UnknownNode.vue';
 
-export const workflowNodeComponents = {
-  [START_NODE_TYPE]: StartNode,
-  [END_NODE_TYPE]: EndNode,
-  [LLM_NODE_TYPE]: LlmNode,
-  [CONDITION_NODE_TYPE]: ConditionNode,
-  [HTTP_REQUEST_NODE_TYPE]: HttpRequestNode,
-  [TEMPLATE_NODE_TYPE]: TemplateNode,
-  [KNOWLEDGE_RETRIEVAL_NODE_TYPE]: KnowledgeRetrievalNode,
-  [AGENT_NODE_TYPE]: AgentNode,
-  [LEGACY_PLACEHOLDER_NODE_TYPE]: LegacyPlaceholderNode,
-  [UNKNOWN_CANVAS_NODE_TYPE]: UnknownNode,
-} satisfies Record<
+export const workflowNodeComponents: Record<
   BuiltInNodeType | typeof LEGACY_PLACEHOLDER_NODE_TYPE | typeof UNKNOWN_CANVAS_NODE_TYPE,
   Component
->;
+> = {
+  [START_NODE_TYPE]: markRaw(StartNode),
+  [END_NODE_TYPE]: markRaw(EndNode),
+  [LLM_NODE_TYPE]: markRaw(LlmNode),
+  [CONDITION_NODE_TYPE]: markRaw(ConditionNode),
+  [HTTP_REQUEST_NODE_TYPE]: markRaw(HttpRequestNode),
+  [TEMPLATE_NODE_TYPE]: markRaw(TemplateNode),
+  [KNOWLEDGE_RETRIEVAL_NODE_TYPE]: markRaw(KnowledgeRetrievalNode),
+  [AGENT_NODE_TYPE]: markRaw(AgentNode),
+  [LEGACY_PLACEHOLDER_NODE_TYPE]: markRaw(LegacyPlaceholderNode),
+  [UNKNOWN_CANVAS_NODE_TYPE]: markRaw(UnknownNode),
+};
 
 export function resolveWorkflowNodeComponent(type: string): Component {
   return workflowNodeComponents[type as keyof typeof workflowNodeComponents] ?? UnknownNode;
