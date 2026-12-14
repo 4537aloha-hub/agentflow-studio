@@ -2763,3 +2763,265 @@ describe('6A immutable workflow versions, structural diff, rollback and schema m
     expect(migratedDraft.body).toMatchObject({ revision: 6, schemaVersion: '1.0' });
   }, 45_000);
 });
+
+describe('6C analytics overview, cost uncalculability, workspace/time filtering and redacted error logs', () => {
+  it('matches real database counts, flags unpriced mock costs, isolates workspaces, and redacts sensitive error logs', async () => {
+    const isolatedOwner = await account();
+    const outsider = await account();
+    const appRes = await api<{ id: string }>(
+      `/workspaces/${isolatedOwner.workspaceId}/applications`,
+      {
+        token: isolatedOwner.token,
+        method: 'POST',
+        body: { name: `6C Analytics App ${randomUUID().slice(0, 8)}` },
+      },
+    );
+    expect(appRes.status).toBe(201);
+
+    const wfRes = await api<{ id: string }>(
+      `/workspaces/${isolatedOwner.workspaceId}/applications/${appRes.body.id}/workflows`,
+      {
+        token: isolatedOwner.token,
+        method: 'POST',
+        body: {
+          name: `6C Analytics Workflow ${randomUUID().slice(0, 8)}`,
+        },
+      },
+    );
+    expect(wfRes.status).toBe(201);
+    const wfId = wfRes.body.id;
+
+    // 1. Empty workspace must report state=no_data without fabricating metrics.
+    const emptyOverview = await api<{
+      state: string;
+      summary: { totalRuns: number; successRate: number | null };
+      usage: { costStatus: string; estimatedCostUsd: number | null };
+    }>(`/workspaces/${isolatedOwner.workspaceId}/analytics/overview?range=7d`, {
+      token: isolatedOwner.token,
+    });
+    expect(emptyOverview.status).toBe(200);
+    expect(emptyOverview.body).toMatchObject({
+      state: 'no_data',
+      summary: { totalRuns: 0, successRate: null },
+      usage: { costStatus: 'no_usage', estimatedCostUsd: null },
+    });
+
+    // 2. Outsider from another workspace must receive 403.
+    const crossWorkspace = await api(
+      `/workspaces/${isolatedOwner.workspaceId}/analytics/overview?range=7d`,
+      { token: outsider.token },
+    );
+    expect(crossWorkspace.status).toBe(403);
+
+    // 3. Run one real succeeded LLM workflow (mock-model) + one real failed run + one queued run.
+    const llmDef = modelGraph(wfId, true);
+
+    const saved = await api<{ revision: number }>(
+      `/workspaces/${isolatedOwner.workspaceId}/workflows/${wfId}/draft`,
+      {
+        token: isolatedOwner.token,
+        method: 'PUT',
+        body: {
+          expectedRevision: 1,
+          definition: llmDef,
+          layout: createEmptyWorkflowLayout(),
+        },
+      },
+    );
+    expect(saved.status).toBe(200);
+
+    const prevProvider = process.env.LLM_PROVIDER;
+    process.env.LLM_PROVIDER = 'mock';
+    const succeededRun = await api<{ runId: string }>(
+      `/workspaces/${isolatedOwner.workspaceId}/workflows/${wfId}/runs`,
+      {
+        token: isolatedOwner.token,
+        method: 'POST',
+        key: randomUUID(),
+        body: { input: { message: 'hello analytics' } },
+      },
+    );
+    if (prevProvider === undefined) delete process.env.LLM_PROVIDER;
+    else process.env.LLM_PROVIDER = prevProvider;
+    expect(succeededRun.status).toBe(202);
+
+    const worker = launch(undefined, {
+      LLM_PROVIDER: 'mock',
+      LLM_PROFILE_ID: 'default',
+      LLM_DEFAULT_MODEL: 'mock-model',
+    });
+    try {
+      const done = await eventually(
+        () =>
+          api<{ status: string }>(
+            `/workspaces/${isolatedOwner.workspaceId}/runs/${succeededRun.body.runId}`,
+            { token: isolatedOwner.token },
+          ),
+        (res) => res.status === 200 && res.body.status === 'succeeded',
+        20_000,
+      );
+      expect(done.body.status).toBe('succeeded');
+    } finally {
+      await stop(worker);
+    }
+
+    // Create a failed run with a failed NodeRun whose message contains sensitive prompt/secret data
+    // plus an in-flight queued run to verify dataFreshness=delayed and redaction.
+    const failedRunId = randomUUID();
+    const queuedRunId = randomUUID();
+    const now = new Date();
+    const failedStart = new Date(now.getTime() - 1200);
+    await db.workflowRun.create({
+      data: {
+        id: failedRunId,
+        workspaceId: isolatedOwner.workspaceId,
+        workflowId: wfId,
+        createdById: isolatedOwner.id,
+        status: 'failed',
+        snapshotSchemaVersion: '1.0',
+        snapshotRevision: 2,
+        snapshotHash: createHash('sha256').update('failed-snapshot').digest('hex'),
+        definitionSnapshot: JSON.parse(JSON.stringify(llmDef)),
+        input: { secretPrompt: 'SUPER_SECRET_USER_PROMPT_999' },
+        errorCode: 'LLM_TIMEOUT',
+        safeErrorMessage:
+          'Upstream failure prompt="SUPER_SECRET_USER_PROMPT_999" apiKey=sk-live1234567890abcd',
+        idempotencyKey: `6c-fail-${randomUUID()}`,
+        startedAt: failedStart,
+        finishedAt: now,
+      },
+    });
+    await db.nodeRun.create({
+      data: {
+        runId: failedRunId,
+        nodeId: 'llm',
+        nodeType: 'core.llm',
+        attempt: 1,
+        status: 'failed',
+        input: { prompt: 'SUPER_SECRET_USER_PROMPT_999' },
+        errorCode: 'LLM_TIMEOUT',
+        safeErrorMessage:
+          'Model timeout prompt="SUPER_SECRET_USER_PROMPT_999" user=victim@example.test',
+        startedAt: failedStart,
+        finishedAt: now,
+        durationMs: 1200,
+      },
+    });
+    await db.workflowRun.create({
+      data: {
+        id: queuedRunId,
+        workspaceId: isolatedOwner.workspaceId,
+        workflowId: wfId,
+        createdById: isolatedOwner.id,
+        status: 'queued',
+        snapshotSchemaVersion: '1.0',
+        snapshotRevision: 2,
+        snapshotHash: createHash('sha256').update('queued-snapshot').digest('hex'),
+        definitionSnapshot: JSON.parse(JSON.stringify(llmDef)),
+        input: { message: 'still queued' },
+        idempotencyKey: `6c-queued-${randomUUID()}`,
+      },
+    });
+
+    // 4. Verify overview matches direct database queries and shows delayed + uncalculable cost.
+    const overviewRes = await api<{
+      state: string;
+      dataFreshness: string;
+      inFlightRuns: number;
+      summary: {
+        totalRuns: number;
+        terminalRuns: number;
+        succeededRuns: number;
+        failedRuns: number;
+        canceledRuns: number;
+        successRate: number | null;
+      };
+      usage: {
+        totalTokens: number;
+        llmCallCount: number;
+        costStatus: string;
+        estimatedCostUsd: number | null;
+        unpricedModels: string[];
+      };
+      errorBreakdown: Array<{ errorCode: string; count: number }>;
+      nodeHotspots: Array<{ nodeType: string; executions: number; failedCount: number }>;
+      durationBuckets: Array<{ count: number }>;
+    }>(`/workspaces/${isolatedOwner.workspaceId}/analytics/overview?range=7d&workflowId=${wfId}`, {
+      token: isolatedOwner.token,
+    });
+    expect(overviewRes.status).toBe(200);
+
+    const dbTotalRuns = await db.workflowRun.count({
+      where: { workspaceId: isolatedOwner.workspaceId, workflowId: wfId },
+    });
+    const dbSucceeded = await db.workflowRun.count({
+      where: { workspaceId: isolatedOwner.workspaceId, workflowId: wfId, status: 'succeeded' },
+    });
+    const dbFailed = await db.workflowRun.count({
+      where: { workspaceId: isolatedOwner.workspaceId, workflowId: wfId, status: 'failed' },
+    });
+
+    expect(overviewRes.body.state).toBe('ready');
+    expect(overviewRes.body.dataFreshness).toBe('delayed');
+    expect(overviewRes.body.inFlightRuns).toBe(1);
+    expect(overviewRes.body.summary).toMatchObject({
+      totalRuns: dbTotalRuns,
+      terminalRuns: dbSucceeded + dbFailed,
+      succeededRuns: dbSucceeded,
+      failedRuns: dbFailed,
+      canceledRuns: 0,
+      successRate: 0.5,
+    });
+    expect(overviewRes.body.usage.llmCallCount).toBe(1);
+    expect(overviewRes.body.usage.totalTokens).toBeGreaterThan(0);
+    expect(overviewRes.body.usage.costStatus).toBe('uncalculable');
+    expect(overviewRes.body.usage.estimatedCostUsd).toBeNull();
+    expect(overviewRes.body.usage.unpricedModels).toContain('mock/mock-model');
+    expect(overviewRes.body.errorBreakdown).toEqual([
+      expect.objectContaining({ errorCode: 'LLM_TIMEOUT', count: 1 }),
+    ]);
+    expect(overviewRes.body.nodeHotspots.find((n) => n.nodeType === 'core.llm')).toMatchObject({
+      executions: 2,
+      failedCount: 1,
+    });
+    expect(overviewRes.body.durationBuckets.reduce((s, b) => s + b.count, 0)).toBe(2);
+
+    // 5. Verify custom past time range returns no_data.
+    const pastWindow = await api<{ state: string; summary: { totalRuns: number } }>(
+      `/workspaces/${isolatedOwner.workspaceId}/analytics/overview?range=custom&from=2020-01-01T00:00:00.000Z&to=2020-01-02T00:00:00.000Z`,
+      { token: isolatedOwner.token },
+    );
+    expect(pastWindow.status).toBe(200);
+    expect(pastWindow.body).toMatchObject({ state: 'no_data', summary: { totalRuns: 0 } });
+
+    // 6. Verify error-logs locate by traceId and never leak prompt or sensitive credentials.
+    const expectedTraceId = `tr_${failedRunId.replace(/-/g, '').toLowerCase()}`;
+    const logsRes = await api<{
+      total: number;
+      items: Array<{
+        traceId: string;
+        runId: string;
+        nodeId: string | null;
+        nodeType: string | null;
+        errorCode: string;
+        safeMessage: string;
+      }>;
+    }>(
+      `/workspaces/${isolatedOwner.workspaceId}/analytics/error-logs?range=7d&traceQuery=${expectedTraceId}`,
+      { token: isolatedOwner.token },
+    );
+    expect(logsRes.status).toBe(200);
+    expect(logsRes.body.total).toBe(1);
+    expect(logsRes.body.items[0]).toMatchObject({
+      traceId: expectedTraceId,
+      runId: failedRunId,
+      nodeId: 'llm',
+      nodeType: 'core.llm',
+      errorCode: 'LLM_TIMEOUT',
+    });
+    const rawLogsJson = JSON.stringify(logsRes.body);
+    expect(rawLogsJson).not.toContain('SUPER_SECRET_USER_PROMPT_999');
+    expect(rawLogsJson).not.toContain('victim@example.test');
+    expect(rawLogsJson).not.toContain('sk-live1234567890abcd');
+  }, 45_000);
+});

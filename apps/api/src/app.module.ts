@@ -14,6 +14,7 @@ import { RedisModule } from './redis/redis.module.js';
 import { RunsModule } from './modules/runs/runs.module.js';
 import { AgentConversationsModule } from './modules/agent-conversations/agent-conversations.module.js';
 import { DatasetsModule } from './modules/datasets/datasets.module.js';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { DatasetsModule } from './modules/datasets/datasets.module.js';
     RunsModule,
     AgentConversationsModule,
     DatasetsModule,
+    AnalyticsModule,
   ],
   controllers: [HealthController],
   providers: [

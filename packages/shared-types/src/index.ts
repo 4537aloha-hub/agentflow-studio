@@ -168,3 +168,138 @@ export interface Citation {
   score: number;
   indexVersion: number;
 }
+
+export const ANALYTICS_RANGES = ['24h', '7d', '30d', 'all', 'custom'] as const;
+export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
+
+export type AnalyticsCostStatus = 'calculated' | 'partial' | 'uncalculable' | 'no_usage';
+export type AnalyticsDataState = 'no_data' | 'ready';
+export type AnalyticsDataFreshness = 'fresh' | 'delayed';
+
+export interface AnalyticsTrendPoint {
+  bucket: string;
+  label: string;
+  totalRuns: number;
+  succeededRuns: number;
+  failedRuns: number;
+  canceledRuns: number;
+  inFlightRuns: number;
+  successRate: number | null;
+  avgDurationMs: number | null;
+  totalTokens: number;
+}
+
+export interface AnalyticsDurationBucket {
+  key: string;
+  label: string;
+  minMs: number;
+  maxMs: number | null;
+  count: number;
+}
+
+export interface AnalyticsErrorBreakdownItem {
+  errorCode: string;
+  count: number;
+  percentage: number;
+  latestAt: string;
+}
+
+export interface AnalyticsNodeHotspotItem {
+  nodeType: string;
+  executions: number;
+  succeededCount: number;
+  failedCount: number;
+  failureRate: number;
+  avgDurationMs: number | null;
+  p95DurationMs: number | null;
+  maxDurationMs: number | null;
+}
+
+export interface AnalyticsModelUsageItem {
+  provider: string;
+  model: string;
+  callCount: number;
+  callsWithUsage: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  unitPriceKnown: boolean;
+  estimatedCostUsd: number | null;
+}
+
+export interface AnalyticsWorkflowFilterOption {
+  id: Identifier;
+  name: string;
+  status: WorkflowStatus;
+}
+
+export interface AnalyticsOverview {
+  workspaceId: Identifier;
+  range: AnalyticsRange;
+  from: string | null;
+  to: string;
+  workflowId: Identifier | null;
+  state: AnalyticsDataState;
+  dataFreshness: AnalyticsDataFreshness;
+  inFlightRuns: number;
+  generatedAt: string;
+  summary: {
+    totalRuns: number;
+    terminalRuns: number;
+    succeededRuns: number;
+    failedRuns: number;
+    canceledRuns: number;
+    inFlightRuns: number;
+    successRate: number | null;
+    avgDurationMs: number | null;
+    p50DurationMs: number | null;
+    p95DurationMs: number | null;
+    maxDurationMs: number | null;
+  };
+  usage: {
+    totalPromptTokens: number;
+    totalCompletionTokens: number;
+    totalTokens: number;
+    llmCallCount: number;
+    llmCallsWithUsage: number;
+    costStatus: AnalyticsCostStatus;
+    estimatedCostUsd: number | null;
+    unpricedModels: string[];
+    byModel: AnalyticsModelUsageItem[];
+  };
+  trendGranularity: 'hour' | 'day';
+  trend: AnalyticsTrendPoint[];
+  durationBuckets: AnalyticsDurationBucket[];
+  errorBreakdown: AnalyticsErrorBreakdownItem[];
+  nodeHotspots: AnalyticsNodeHotspotItem[];
+  workflows: AnalyticsWorkflowFilterOption[];
+}
+
+export interface AnalyticsErrorLogItem {
+  id: string;
+  traceId: string;
+  runId: Identifier;
+  workflowId: Identifier;
+  workflowName: string;
+  workflowVersionId: Identifier | null;
+  snapshotRevision: number;
+  runStatus: WorkflowRunStatus;
+  nodeRunId: Identifier | null;
+  nodeId: string | null;
+  nodeType: string | null;
+  attempt: number;
+  errorCode: string;
+  safeMessage: string;
+  durationMs: number | null;
+  occurredAt: string;
+}
+
+export interface AnalyticsErrorLogPage extends PaginatedResult<AnalyticsErrorLogItem> {
+  workspaceId: Identifier;
+  generatedAt: string;
+  dataFreshness: AnalyticsDataFreshness;
+}
+
+export function formatRunTraceId(runId: string): string {
+  return `tr_${runId.replace(/-/g, '').toLowerCase()}`;
+}

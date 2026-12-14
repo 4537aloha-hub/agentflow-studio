@@ -81,6 +81,12 @@ export function createAppRouter(
         meta: { title: '运行调试', requiresAuth: true },
       },
       {
+        path: '/analytics',
+        name: 'analytics',
+        component: () => import('@/features/analytics/pages/AnalyticsPage.vue'),
+        meta: { title: '运行分析', requiresAuth: true },
+      },
+      {
         path: '/agent',
         name: 'agent-workbench',
         component: () => import('@/features/agent-workbench/AgentWorkbenchPage.vue'),

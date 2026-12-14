@@ -77,6 +77,12 @@ async function mountLayout() {
         component: dashboardStub,
         meta: { title: '工作流详情' },
       },
+      {
+        path: '/analytics',
+        name: 'analytics',
+        component: dashboardStub,
+        meta: { title: '运行分析' },
+      },
     ],
   });
   await router.push('/');

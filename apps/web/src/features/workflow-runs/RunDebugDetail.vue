@@ -20,6 +20,7 @@ import type { RunState } from './run-state';
 import { runOverlayKey } from './run-overlay';
 import { subscribeRun } from './run-stream';
 import type { ConnectionStatus, RunSummary } from './run-stream';
+import { formatRunTraceId } from '@agentflow/shared-types';
 import type { JsonValue } from '@agentflow/shared-types';
 
 const props = defineProps<{ workspaceId: string; runId: string; canCancel: boolean }>();
@@ -641,6 +642,10 @@ onUnmounted(() => {
         <dl>
           <dt>Run ID</dt>
           <dd>{{ summary.runId }}</dd>
+          <dt>Trace ID</dt>
+          <dd>
+            <code>{{ formatRunTraceId(summary.runId) }}</code>
+          </dd>
           <dt>执行快照</dt>
           <dd>{{ summary.snapshotId }} · 修订 {{ summary.snapshotRevision }}</dd>
           <dt>发起者</dt>
