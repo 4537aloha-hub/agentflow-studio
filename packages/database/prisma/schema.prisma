@@ -82,6 +82,16 @@ enum AgentMessageStatus {
   canceled
 }
 
+enum PublishedAppAccessMode {
+  private
+  public
+  token_only
+}
+
+enum PublishedAppUiMode {
+  form
+}
+
 model User {
   id                    String              @id @default(uuid()) @db.Uuid
   email                 String              @unique @db.VarChar(320)
@@ -99,6 +109,9 @@ model User {
   approvalDecisions     PendingApproval[]   @relation("ApprovalDecisions")
   agentConversations    AgentConversation[]
   createdDatasets       Dataset[]           @relation("DatasetCreator")
+  createdPublishedApps  PublishedApp[]      @relation("PublishedAppCreator")
+  updatedPublishedApps  PublishedApp[]      @relation("PublishedAppUpdater")
+  createdAppTokens      PublishedAppToken[]
 
   @@index([createdAt])
 }
@@ -133,6 +146,9 @@ model Workspace {
   datasets           Dataset[]
   fileRecords        FileRecord[]
   agentConversations AgentConversation[]
+  publishedApps      PublishedApp[]
+  publishedAppTokens PublishedAppToken[]
+  publishedAppAudits PublishedAppAuditLog[]
 
   @@index([createdAt])
 }
@@ -194,6 +210,7 @@ model Workflow {
   versions           WorkflowVersion[]
   runs               WorkflowRun[]
   agentConversations AgentConversation[]
+  publishedApp       PublishedApp?
 
   @@unique([applicationId, name])
   @@index([workspaceId, updatedAt])
@@ -210,8 +227,9 @@ model WorkflowVersion {
   createdById    String        @db.Uuid
   publishedAt    DateTime      @default(now()) @db.Timestamptz(6)
   workflow       Workflow      @relation(fields: [workflowId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  createdBy      User          @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy      User           @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
   runs           WorkflowRun[]
+  publishedApps  PublishedApp[]
 
   @@unique([workflowId, versionNumber])
   @@index([workflowId, publishedAt])
@@ -638,4 +656,78 @@ model DocumentChunk {
 
   @@unique([indexVersionId, chunkIndex], map: "DocumentChunk_indexVersionId_chunkIndex_key")
   @@index([workspaceId, datasetId, documentId, indexVersionId])
+}
+
+model PublishedApp {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  workspaceId        String                 @db.Uuid
+  workflowId         String                 @unique @db.Uuid
+  workflowVersionId  String                 @db.Uuid
+  slug               String                 @unique @db.VarChar(80)
+  name               String                 @db.VarChar(160)
+  description        String?                @db.VarChar(1000)
+  icon               String                 @default("🚀") @db.VarChar(32)
+  uiMode             PublishedAppUiMode     @default(form)
+  accessMode         PublishedAppAccessMode @default(private)
+  enabled            Boolean                @default(true)
+  inputConfig        Json                   @db.JsonB
+  rateLimitPerMinute Int                    @default(30)
+  maxInputBytes      Int                    @default(32768)
+  createdById        String                 @db.Uuid
+  updatedById        String                 @db.Uuid
+  createdAt          DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime               @updatedAt @db.Timestamptz(6)
+  workspace          Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  workflow           Workflow               @relation(fields: [workflowId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  workflowVersion    WorkflowVersion        @relation(fields: [workflowVersionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy          User                   @relation("PublishedAppCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  updatedBy          User                   @relation("PublishedAppUpdater", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tokens             PublishedAppToken[]
+  auditLogs          PublishedAppAuditLog[]
+
+  @@index([workspaceId, updatedAt])
+  @@index([workflowVersionId])
+}
+
+model PublishedAppToken {
+  id             String       @id @default(uuid()) @db.Uuid
+  publishedAppId String       @db.Uuid
+  workspaceId    String       @db.Uuid
+  name           String       @db.VarChar(120)
+  tokenPrefix    String       @db.VarChar(24)
+  tokenHash      String       @unique @db.Char(64)
+  createdById    String       @db.Uuid
+  lastUsedAt     DateTime?    @db.Timestamptz(6)
+  expiresAt      DateTime?    @db.Timestamptz(6)
+  revokedAt      DateTime?    @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+  publishedApp   PublishedApp @relation(fields: [publishedAppId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy      User         @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([publishedAppId, revokedAt, createdAt])
+  @@index([workspaceId, createdAt])
+}
+
+model PublishedAppAuditLog {
+  id                String       @id @default(uuid()) @db.Uuid
+  publishedAppId    String       @db.Uuid
+  workspaceId       String       @db.Uuid
+  workflowVersionId String?      @db.Uuid
+  runId             String?      @db.Uuid
+  tokenId           String?      @db.Uuid
+  actorUserId       String?      @db.Uuid
+  accessType        String       @db.VarChar(24)
+  outcome           String       @db.VarChar(32)
+  statusCode        Int
+  errorCode         String?      @db.VarChar(100)
+  clientIp          String?      @db.VarChar(64)
+  inputBytes        Int?
+  createdAt         DateTime     @default(now()) @db.Timestamptz(6)
+  publishedApp      PublishedApp @relation(fields: [publishedAppId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  workspace         Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([publishedAppId, createdAt])
+  @@index([publishedAppId, runId])
+  @@index([workspaceId, createdAt])
 }

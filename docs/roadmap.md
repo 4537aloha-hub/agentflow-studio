@@ -1,6 +1,6 @@
 # AgentFlow Studio 路线图
 
-> 依据《AgentFlow_Studio_Codex_32_Stages.md》冻结的 32 阶段计划。状态更新：用户已确认 M4（4A–4D）、M5（5A–5C）、6A 及 6C 人工验收通过；等待用户指定下一目标阶段。
+> 依据《AgentFlow_Studio_Codex_32_Stages.md》冻结的 32 阶段计划。状态更新：用户已确认 M4（4A–4D）、M5（5A–5C）、6A 及 6C 人工验收通过；6B 实施与端到端验证完成、待人工验收。
 
 ## 优先级
 
@@ -38,7 +38,7 @@
 | M5 RAG    | 5B    | 解析、chunk/overlap、embedding、pgvector                  | **人工验收通过**（用户于 2026-12-14 确认）；独立解析 Worker、MockEmbedding、pgvector 索引及真实浏览器全链路验收均通过；见 docs/progress/5B.md                                                                           |
 | M5 RAG    | 5C    | Knowledge Retrieval、Citation、RAG Demo                   | **人工验收通过**（用户于 2026-12-14 发出“进入6A”指令确认）；Start→Knowledge→LLM→End、Citation 引用溯源与分块高亮预览、6 问评测集、跨 Workspace 403 越权拦截及真实浏览器验收通过；见 docs/progress/5C.md                 |
 | M6 发布   | 6A    | 草稿 revision、不可变 WorkflowVersion、回滚/diff          | **人工验收通过**（用户于 2026-12-14 确认）；不可变快照发布、结构化 Diff、固定版本运行隔离草稿改动、无损回滚（草稿/新版本）、0.9→1.0 Schema 迁移与不兼容报错、真库集成与真实浏览器全链路验收通过；见 docs/progress/6A.md |
-| M6 发布   | 6B    | WebApp、版本调用 API、访问控制                            | 发布版本实际调用；默认私有、token 明文仅显示一次                                                                                                                                                                        |
+| M6 发布   | 6B    | WebApp、版本调用 API、访问控制                            | **实施完成，待人工验收**；独立表单 WebApp（/apps/:slug）、默认私有访问控制、一次性明文 API Token、Redis 限流、输入限制、调用审计、不可用版本提示、跨 Workspace 隔离与真实浏览器验收通过；见 docs/progress/6B.md         |
 | M6 发布   | 6C    | 运行指标、成本/usage、分析 UI                             | **人工验收通过**（用户于 2026-12-14 确认）；真实库聚合统计、ECharts 4 图可视化、三态区分（暂无数据/数据延迟/真实零值）、未知单价“成本不可计算”、Trace 关联脱敏错误日志与真库/浏览器验收通过；见 docs/progress/6C.md     |
 | M6 发布   | 6D P2 | 可选 MCP 目录、连接、审计和审批                           | 真实 server 调用、授权拒绝和重试有实测                                                                                                                                                                                  |
 | M7 交付   | 7A    | 100 节点/150 边、1000 事件性能基准与优化                  | 保留运行设备、原始数据和前后对比                                                                                                                                                                                        |

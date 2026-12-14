@@ -8,6 +8,7 @@ import ErrorState from '@/components/feedback/ErrorState.vue';
 import LoadingState from '@/components/feedback/LoadingState.vue';
 import { useWorkspaceStore } from '@/stores/workspaces';
 import WorkflowVersionsPanel from '../components/WorkflowVersionsPanel.vue';
+import PublishedAppPanel from '@/features/published-apps/components/PublishedAppPanel.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -17,6 +18,7 @@ const workflow = shallowRef<WorkflowRecord | null>(null);
 const draft = shallowRef<WorkflowDraftRecord | null>(null);
 const loading = ref(true);
 const error = ref('');
+const versionsSignal = ref(0);
 const canWrite = computed(
   () =>
     ['owner', 'editor'].includes(workspace.currentWorkspace?.role ?? '') &&
@@ -47,6 +49,11 @@ async function load() {
   } finally {
     if (request === requestId) loading.value = false;
   }
+}
+
+function handleVersionChanged() {
+  versionsSignal.value += 1;
+  void load();
 }
 
 watch(
@@ -81,14 +88,22 @@ watch(
     </PageHeader>
     <LoadingState v-if="loading" message="正在加载版本历史…" />
     <ErrorState v-else-if="error" :description="error" @retry="load" />
-    <WorkflowVersionsPanel
-      v-else-if="workflow && draft && workspace.currentWorkspaceId"
-      :workspace-id="workspace.currentWorkspaceId"
-      :workflow-id="workflow.id"
-      :draft-revision="draft.revision"
-      :can-write="canWrite"
-      @published="load"
-      @rolled-back="load"
-    />
+    <template v-else-if="workflow && draft && workspace.currentWorkspaceId">
+      <WorkflowVersionsPanel
+        :workspace-id="workspace.currentWorkspaceId"
+        :workflow-id="workflow.id"
+        :draft-revision="draft.revision"
+        :can-write="canWrite"
+        @published="handleVersionChanged"
+        @rolled-back="handleVersionChanged"
+      />
+      <PublishedAppPanel
+        :workspace-id="workspace.currentWorkspaceId"
+        :workflow-id="workflow.id"
+        :workflow-name="workflow.name"
+        :can-write="canWrite"
+        :versions-signal="versionsSignal"
+      />
+    </template>
   </div>
 </template>

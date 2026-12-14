@@ -21,6 +21,12 @@ export function createAppRouter(
     history,
     routes: [
       {
+        path: '/apps/:slug',
+        name: 'published-webapp',
+        component: () => import('@/features/published-apps/pages/PublishedWebAppPage.vue'),
+        meta: { title: '已发布应用', standalone: true },
+      },
+      {
         path: '/login',
         name: 'login',
         component: () => import('@/features/auth/pages/LoginPage.vue'),
@@ -129,6 +135,9 @@ export function createAppRouter(
     const auth = useAuthStore();
     await auth.initialize();
 
+    if (to.meta.standalone) {
+      return true;
+    }
     if (to.meta.public && auth.isAuthenticated) {
       return safeRedirect(to.query.redirect);
     }

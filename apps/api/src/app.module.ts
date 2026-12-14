@@ -15,6 +15,7 @@ import { RunsModule } from './modules/runs/runs.module.js';
 import { AgentConversationsModule } from './modules/agent-conversations/agent-conversations.module.js';
 import { DatasetsModule } from './modules/datasets/datasets.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { PublishedAppsModule } from './modules/published-apps/published-apps.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
     AgentConversationsModule,
     DatasetsModule,
     AnalyticsModule,
+    PublishedAppsModule,
   ],
   controllers: [HealthController],
   providers: [

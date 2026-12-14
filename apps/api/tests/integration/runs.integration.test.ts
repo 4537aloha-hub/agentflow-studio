@@ -3025,3 +3025,284 @@ describe('6C analytics overview, cost uncalculability, workspace/time filtering 
     expect(rawLogsJson).not.toContain('sk-live1234567890abcd');
   }, 45_000);
 });
+
+describe('6B published WebApps, default-private access control, one-time API tokens, rate limiting and workspace isolation', () => {
+  it('publishes default-private WebApp, enforces one-time tokens, executes pinned version, rate-limits, and isolates workspaces', async () => {
+    const wf = await workflow();
+    const outsider = await account();
+
+    await saveDraft(wf, graph(wf.id, 'webapp-v1 {{start.output.message}}'), 1);
+    const v1Res = await api<{ id: string; versionNumber: number }>(
+      `${wf.root}/workflows/${wf.id}/publish`,
+      { token: owner.token, method: 'POST', body: { expectedRevision: 2 } },
+    );
+    expect(v1Res.status).toBe(201);
+
+    // 1. Create PublishedApp without specifying accessMode -> must default to private.
+    const slug = `webapp-${randomUUID().slice(0, 8)}`;
+    const upsertRes = await api<{
+      slug: string;
+      accessMode: string;
+      versionNumber: number;
+      available: boolean;
+    }>(`${wf.root}/workflows/${wf.id}/published-app`, {
+      token: owner.token,
+      method: 'PUT',
+      body: {
+        workflowVersionId: v1Res.body.id,
+        name: '6B 独立测试应用',
+        icon: '🤖',
+        slug,
+        rateLimitPerMinute: 2,
+        maxInputBytes: 1024,
+      },
+    });
+    expect(upsertRes.status).toBe(200);
+    expect(upsertRes.body).toMatchObject({
+      slug,
+      accessMode: 'private',
+      versionNumber: 1,
+      available: true,
+    });
+
+    // 2. Anonymous & cross-workspace requests to private app must be rejected.
+    const anonDesc = await api<{
+      authorized: boolean;
+      requiresAuth: boolean;
+      inputConfig: unknown[];
+    }>(`/published-apps/${slug}`);
+    expect(anonDesc.status).toBe(200);
+    expect(anonDesc.body).toMatchObject({
+      authorized: false,
+      requiresAuth: true,
+      inputConfig: [],
+    });
+
+    const anonInvoke = await api<{ code: string }>(`/published-apps/${slug}/runs`, {
+      method: 'POST',
+      body: { input: { message: 'world' } },
+    });
+    expect(anonInvoke.status).toBe(401);
+    expect(anonInvoke.body.code).toBe('PUBLISHED_APP_UNAUTHORIZED');
+
+    const outsiderInvoke = await api<{ code: string }>(`/published-apps/${slug}/runs`, {
+      token: outsider.token,
+      method: 'POST',
+      body: { input: { message: 'world' } },
+    });
+    expect(outsiderInvoke.status).toBe(403);
+    expect(outsiderInvoke.body.code).toBe('PUBLISHED_APP_FORBIDDEN');
+
+    // 3. Create API token -> plainToken returned once, never exposed in subsequent GET config.
+    const tokenRes = await api<{
+      token: { id: string; tokenPrefix: string };
+      plainToken: string;
+    }>(`${wf.root}/workflows/${wf.id}/published-app/tokens`, {
+      token: owner.token,
+      method: 'POST',
+      body: { name: 'CI 集成密钥' },
+    });
+    expect(tokenRes.status).toBe(201);
+    expect(tokenRes.body.plainToken).toMatch(/^af_app_[0-9a-f]{48}$/);
+
+    const configAfterToken = await api<Record<string, unknown>>(
+      `${wf.root}/workflows/${wf.id}/published-app`,
+      { token: owner.token },
+    );
+    expect(configAfterToken.status).toBe(200);
+    expect(JSON.stringify(configAfterToken.body)).not.toContain(tokenRes.body.plainToken);
+
+    // 4. Invoke via non-browser API token (no Origin header) -> executes pinned v1 via real Worker.
+    const apiTokenCall = await fetch(`${base}/api/published-apps/${slug}/runs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenRes.body.plainToken}`,
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({ input: { message: 'world' } }),
+    });
+    expect(apiTokenCall.status).toBe(202);
+    const createdRun = (await apiTokenCall.json()) as {
+      runId: string;
+      traceId: string;
+      versionNumber: number;
+    };
+    expect(createdRun.versionNumber).toBe(1);
+
+    const worker = launch();
+    try {
+      const done = await eventually(
+        async () => {
+          const res = await fetch(`${base}/api/published-apps/${slug}/runs/${createdRun.runId}`, {
+            headers: { 'X-Api-Key': tokenRes.body.plainToken },
+          });
+          return {
+            status: res.status,
+            body: (await res.json()) as { status: string; result: unknown },
+          };
+        },
+        (res) => res.status === 200 && res.body.status === 'succeeded',
+        25_000,
+      );
+      expect(done.body.result).toEqual([
+        { nodeId: 'end-a', value: 'webapp-v1 world' },
+        { nodeId: 'end-b', value: 'also reached' },
+      ]);
+    } finally {
+      await stop(worker);
+    }
+
+    // 5. Input size limit (maxInputBytes = 1024) must reject oversized payloads (422).
+    const oversized = await fetch(`${base}/api/published-apps/${slug}/runs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Api-Key': tokenRes.body.plainToken,
+      },
+      body: JSON.stringify({ input: { message: 'x'.repeat(2000) } }),
+    });
+    expect(oversized.status).toBe(422);
+    expect(((await oversized.json()) as { code: string }).code).toBe('INPUT_LIMIT_EXCEEDED');
+
+    // 6. Rate limiting (limit = 2/min; 1st accepted + 2nd oversized counted -> 3rd hits 429).
+    const rateLimited = await fetch(`${base}/api/published-apps/${slug}/runs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Api-Key': tokenRes.body.plainToken,
+      },
+      body: JSON.stringify({ input: { message: 'world' } }),
+    });
+    expect(rateLimited.status).toBe(429);
+    expect(((await rateLimited.json()) as { code: string }).code).toBe('RATE_LIMIT_EXCEEDED');
+
+    // 7. Revoking token immediately blocks further calls with 401.
+    const revokeRes = await fetch(
+      `${base}/api${wf.root}/workflows/${wf.id}/published-app/tokens/${tokenRes.body.token.id}`,
+      {
+        method: 'DELETE',
+        headers: { Origin: origin, Authorization: `Bearer ${owner.token}` },
+      },
+    );
+    expect(revokeRes.status).toBe(204);
+
+    const revokedCall = await fetch(`${base}/api/published-apps/${slug}/runs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Api-Key': tokenRes.body.plainToken,
+      },
+      body: JSON.stringify({ input: { message: 'world' } }),
+    });
+    expect(revokedCall.status).toBe(401);
+
+    // 8. Disabling published app returns 503 PUBLISHED_VERSION_UNAVAILABLE.
+    const disableRes = await api(`${wf.root}/workflows/${wf.id}/published-app`, {
+      token: owner.token,
+      method: 'PUT',
+      body: {
+        workflowVersionId: v1Res.body.id,
+        name: '6B 独立测试应用',
+        slug,
+        enabled: false,
+      },
+    });
+    expect(disableRes.status).toBe(200);
+
+    const unavailableCall = await api<{ code: string }>(`/published-apps/${slug}/runs`, {
+      token: owner.token,
+      method: 'POST',
+      body: { input: { message: 'world' } },
+    });
+    expect(unavailableCall.status).toBe(503);
+    expect(unavailableCall.body.code).toBe('PUBLISHED_VERSION_UNAVAILABLE');
+
+    // 9. Audit logs recorded all attempts (accepted, unauthorized, forbidden, input_rejected, rate_limited, version_unavailable).
+    const auditsRes = await api<{ items: Array<{ outcome: string }> }>(
+      `${wf.root}/workflows/${wf.id}/published-app/audit-logs`,
+      { token: owner.token },
+    );
+    expect(auditsRes.status).toBe(200);
+    const outcomes = new Set(auditsRes.body.items.map((a) => a.outcome));
+    expect(outcomes.has('accepted')).toBe(true);
+    expect(outcomes.has('unauthorized')).toBe(true);
+    expect(outcomes.has('forbidden')).toBe(true);
+    expect(outcomes.has('rate_limited')).toBe(true);
+    expect(outcomes.has('version_unavailable')).toBe(true);
+
+    // 10. Cross-workspace resource isolation: a published version referencing another workspace's dataset cannot be published as WebApp.
+    const foreignDataset = await db.dataset.create({
+      data: { workspaceId: owner.workspaceId, name: `6B Secret KB ${randomUUID().slice(0, 8)}` },
+    });
+    const outApp = await api<{ id: string }>(`/workspaces/${outsider.workspaceId}/applications`, {
+      token: outsider.token,
+      method: 'POST',
+      body: { name: `6B Outsider App ${randomUUID().slice(0, 8)}` },
+    });
+    const outWf = await api<{ id: string }>(
+      `/workspaces/${outsider.workspaceId}/applications/${outApp.body.id}/workflows`,
+      {
+        token: outsider.token,
+        method: 'POST',
+        body: { name: `6B Outsider WF ${randomUUID().slice(0, 8)}` },
+      },
+    );
+    const badDef = createEmptyWorkflowDefinition(outWf.body.id);
+    badDef.inputs = {
+      type: 'object',
+      required: ['question'],
+      properties: { question: { type: 'string' } },
+      additionalProperties: false,
+    };
+    badDef.nodes = [
+      { id: 'start', type: 'core.start', definitionVersion: 1, config: { name: 'Start' } },
+      {
+        id: 'kb',
+        type: 'core.knowledge_retrieval',
+        definitionVersion: 1,
+        config: {
+          name: 'KB',
+          knowledgeBaseId: foreignDataset.id,
+          query: '{{start.output.question}}',
+          topK: 3,
+          minScore: 0,
+        },
+      },
+      {
+        id: 'end',
+        type: 'core.end',
+        definitionVersion: 1,
+        config: { name: 'End', resultTemplate: '{{kb.output.context}}' },
+      },
+    ];
+    badDef.edges = [
+      { id: 'e1', source: 'start', sourcePort: 'output', target: 'kb', targetPort: 'input' },
+      { id: 'e2', source: 'kb', sourcePort: 'output', target: 'end', targetPort: 'input' },
+    ];
+    const injectedVersion = await db.workflowVersion.create({
+      data: {
+        workflowId: outWf.body.id,
+        versionNumber: 1,
+        schemaVersion: '1.0',
+        definition: JSON.parse(JSON.stringify(badDef)),
+        definitionHash: createHash('sha256').update(JSON.stringify(badDef)).digest('hex'),
+        createdById: outsider.id,
+      },
+    });
+    const crossKbPublish = await api<{ code: string }>(
+      `/workspaces/${outsider.workspaceId}/workflows/${outWf.body.id}/published-app`,
+      {
+        token: outsider.token,
+        method: 'PUT',
+        body: {
+          workflowVersionId: injectedVersion.id,
+          name: 'Attempted Leak App',
+          accessMode: 'public',
+        },
+      },
+    );
+    expect(crossKbPublish.status).toBe(403);
+    expect(crossKbPublish.body.code).toBe('KNOWLEDGE_DATASET_FORBIDDEN');
+  }, 45_000);
+});

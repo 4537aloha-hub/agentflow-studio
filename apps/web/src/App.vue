@@ -32,7 +32,7 @@ function reloadPage() {
       <button class="button button--primary" type="button" @click="reloadPage">重新加载</button>
     </div>
   </main>
-  <RouterView v-else-if="route.meta.public" />
+  <RouterView v-else-if="route.meta.public || route.meta.standalone" />
   <main v-else-if="!route.name" class="route-initializing" aria-live="polite" aria-busy="true">
     正在恢复登录状态…
   </main>

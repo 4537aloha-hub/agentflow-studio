@@ -303,3 +303,113 @@ export interface AnalyticsErrorLogPage extends PaginatedResult<AnalyticsErrorLog
 export function formatRunTraceId(runId: string): string {
   return `tr_${runId.replace(/-/g, '').toLowerCase()}`;
 }
+
+export const PUBLISHED_APP_ACCESS_MODES = ['private', 'public', 'token_only'] as const;
+export type PublishedAppAccessMode = (typeof PUBLISHED_APP_ACCESS_MODES)[number];
+
+export const PUBLISHED_APP_UI_MODES = ['form'] as const;
+export type PublishedAppUiMode = (typeof PUBLISHED_APP_UI_MODES)[number];
+
+export interface PublishedAppInputField {
+  name: string;
+  label: string;
+  type: 'string' | 'number' | 'boolean' | 'json';
+  required: boolean;
+  placeholder?: string;
+  defaultValue?: JsonValue;
+}
+
+export interface PublishedAppTokenSummary {
+  id: Identifier;
+  name: string;
+  tokenPrefix: string;
+  createdBy: { id: Identifier; displayName: string | null };
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface PublishedAppTokenCreated {
+  token: PublishedAppTokenSummary;
+  plainToken: string;
+}
+
+export interface PublishedAppAuditLogItem {
+  id: Identifier;
+  workflowVersionId: Identifier | null;
+  runId: Identifier | null;
+  traceId: string | null;
+  tokenId: Identifier | null;
+  actorUserId: Identifier | null;
+  accessType: string;
+  outcome: string;
+  statusCode: number;
+  errorCode: string | null;
+  inputBytes: number | null;
+  createdAt: string;
+}
+
+export interface PublishedAppConfigRecord {
+  id: Identifier;
+  workspaceId: Identifier;
+  workflowId: Identifier;
+  workflowVersionId: Identifier;
+  versionNumber: number;
+  schemaVersion: string;
+  definitionHashPrefix: string;
+  publishedAt: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  icon: string;
+  uiMode: PublishedAppUiMode;
+  accessMode: PublishedAppAccessMode;
+  enabled: boolean;
+  available: boolean;
+  unavailableReason: string | null;
+  inputConfig: PublishedAppInputField[];
+  rateLimitPerMinute: number;
+  maxInputBytes: number;
+  updatedAt: string;
+  tokens: PublishedAppTokenSummary[];
+  recentAudits: PublishedAppAuditLogItem[];
+}
+
+export interface PublicWebAppDescriptor {
+  slug: string;
+  name: string;
+  description: string | null;
+  icon: string;
+  uiMode: PublishedAppUiMode;
+  accessMode: PublishedAppAccessMode;
+  enabled: boolean;
+  available: boolean;
+  unavailableReason: string | null;
+  requiresAuth: boolean;
+  authorized: boolean;
+  version: {
+    versionNumber: number;
+    schemaVersion: string;
+    definitionHashPrefix: string;
+    publishedAt: string;
+  } | null;
+  inputConfig: PublishedAppInputField[];
+  inputsSchema: JsonSchema | null;
+  rateLimitPerMinute: number;
+  maxInputBytes: number;
+}
+
+export interface PublicWebAppRunResponse {
+  runId: Identifier;
+  traceId: string;
+  status: WorkflowRunStatus;
+  workflowVersionId: Identifier | null;
+  versionNumber: number | null;
+  definitionHashPrefix: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  result: JsonValue;
+  error: { code: string; message: string | null } | null;
+}

@@ -30,6 +30,10 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
 export function registerAuthListeners(
   onSession: (session: AuthSessionResponse) => void,
   onInvalidated: () => void,
