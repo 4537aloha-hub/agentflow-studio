@@ -97,6 +97,21 @@ enum ModelProviderType {
   openai_compatible
 }
 
+enum McpToolRiskLevel {
+  low
+  medium
+  high
+}
+
+enum McpCallStatus {
+  pending_approval
+  approved
+  rejected
+  succeeded
+  failed
+  blocked
+}
+
 model User {
   id                    String              @id @default(uuid()) @db.Uuid
   email                 String              @unique @db.VarChar(320)
@@ -119,6 +134,10 @@ model User {
   createdAppTokens      PublishedAppToken[]
   createdModelProfiles  ModelProfile[]      @relation("ModelProfileCreator")
   updatedModelProfiles  ModelProfile[]      @relation("ModelProfileUpdater")
+  createdMcpServers     McpServer[]         @relation("McpServerCreator")
+  updatedMcpServers     McpServer[]         @relation("McpServerUpdater")
+  requestedMcpCalls     McpToolCallAudit[]  @relation("McpCallRequester")
+  decidedMcpCalls       McpToolCallAudit[]  @relation("McpCallDecider")
 
   @@index([createdAt])
 }
@@ -157,6 +176,9 @@ model Workspace {
   publishedAppTokens PublishedAppToken[]
   publishedAppAudits PublishedAppAuditLog[]
   modelProfiles      ModelProfile[]
+  mcpServers         McpServer[]
+  mcpTools           McpTool[]
+  mcpCallAudits      McpToolCallAudit[]
 
   @@index([createdAt])
 }
@@ -771,4 +793,85 @@ model ModelProfile {
 
   @@unique([workspaceId, profileKey])
   @@index([workspaceId, isDefault, updatedAt])
+}
+
+model McpServer {
+  id                  String             @id @default(uuid()) @db.Uuid
+  workspaceId         String             @db.Uuid
+  name                String             @db.VarChar(160)
+  description         String?            @db.VarChar(1000)
+  endpointUrl         String             @db.VarChar(500)
+  authHeaderName      String             @default("Authorization") @db.VarChar(64)
+  authSecretEncrypted String?            @db.Text
+  authSecretMasked    String?            @db.VarChar(32)
+  timeoutMs           Int                @default(10000)
+  maxOutputBytes      Int                @default(32768)
+  enabled             Boolean            @default(true)
+  lastSyncedAt        DateTime?          @db.Timestamptz(6)
+  lastSyncStatus      String?            @db.VarChar(24)
+  lastSyncError       String?            @db.VarChar(300)
+  createdById         String             @db.Uuid
+  updatedById         String             @db.Uuid
+  createdAt           DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @db.Timestamptz(6)
+  workspace           Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy           User               @relation("McpServerCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  updatedBy           User               @relation("McpServerUpdater", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tools               McpTool[]
+  callAudits          McpToolCallAudit[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, updatedAt])
+}
+
+model McpTool {
+  id              String             @id @default(uuid()) @db.Uuid
+  workspaceId     String             @db.Uuid
+  serverId        String             @db.Uuid
+  toolName        String             @db.VarChar(160)
+  description     String?            @db.VarChar(1000)
+  inputSchema     Json               @db.JsonB
+  riskLevel       McpToolRiskLevel   @default(low)
+  requireApproval Boolean            @default(false)
+  enabled         Boolean            @default(true)
+  lastSyncedAt    DateTime           @default(now()) @db.Timestamptz(6)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(6)
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  server          McpServer          @relation(fields: [serverId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  callAudits      McpToolCallAudit[]
+
+  @@unique([serverId, toolName])
+  @@index([workspaceId, serverId])
+}
+
+model McpToolCallAudit {
+  id               String           @id @default(uuid()) @db.Uuid
+  workspaceId      String           @db.Uuid
+  serverId         String           @db.Uuid
+  toolId           String?          @db.Uuid
+  toolName         String           @db.VarChar(160)
+  status           McpCallStatus
+  riskLevel        McpToolRiskLevel
+  arguments        Json             @db.JsonB
+  output           Json?            @db.JsonB
+  errorCode        String?          @db.VarChar(100)
+  safeErrorMessage String?          @db.VarChar(500)
+  durationMs       Int?
+  retryCount       Int              @default(0)
+  requestedById    String           @db.Uuid
+  decidedById      String?          @db.Uuid
+  decidedAt        DateTime?        @db.Timestamptz(6)
+  decisionReason   String?          @db.VarChar(500)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(6)
+  workspace        Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  server           McpServer        @relation(fields: [serverId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  tool             McpTool?         @relation(fields: [toolId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  requestedBy      User             @relation("McpCallRequester", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  decidedBy        User?            @relation("McpCallDecider", fields: [decidedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([serverId, createdAt])
 }

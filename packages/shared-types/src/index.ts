@@ -464,3 +464,89 @@ export interface ModelProfileTestResult {
   message: string;
   testedAt: string;
 }
+
+export const MCP_TOOL_RISK_LEVELS = ['low', 'medium', 'high'] as const;
+export type McpToolRiskLevel = (typeof MCP_TOOL_RISK_LEVELS)[number];
+
+export const MCP_CALL_STATUSES = [
+  'pending_approval',
+  'approved',
+  'rejected',
+  'succeeded',
+  'failed',
+  'blocked',
+] as const;
+export type McpCallStatus = (typeof MCP_CALL_STATUSES)[number];
+
+export interface BuiltinToolDescriptor {
+  name: string;
+  title: string;
+  description: string;
+  riskLevel: McpToolRiskLevel;
+  requireApproval: boolean;
+  inputSchema: JsonSchema;
+}
+
+export interface McpToolRecord {
+  id: Identifier;
+  serverId: Identifier;
+  serverName: string;
+  toolName: string;
+  description: string | null;
+  inputSchema: JsonSchema;
+  riskLevel: McpToolRiskLevel;
+  requireApproval: boolean;
+  enabled: boolean;
+  lastSyncedAt: string;
+}
+
+export interface McpServerRecord {
+  id: Identifier;
+  workspaceId: Identifier;
+  name: string;
+  description: string | null;
+  endpointUrl: string;
+  authHeaderName: string;
+  hasAuthSecret: boolean;
+  authSecretMasked: string | null;
+  timeoutMs: number;
+  maxOutputBytes: number;
+  enabled: boolean;
+  lastSyncedAt: string | null;
+  lastSyncStatus: 'ok' | 'failed' | null;
+  lastSyncError: string | null;
+  toolCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface McpToolCallAuditRecord {
+  id: Identifier;
+  workspaceId: Identifier;
+  serverId: Identifier;
+  serverName: string;
+  toolId: Identifier | null;
+  toolName: string;
+  status: McpCallStatus;
+  riskLevel: McpToolRiskLevel;
+  arguments: JsonValue;
+  output: JsonValue;
+  errorCode: string | null;
+  safeErrorMessage: string | null;
+  durationMs: number | null;
+  retryCount: number;
+  requestedBy: { id: Identifier; displayName: string | null };
+  decidedBy: { id: Identifier; displayName: string | null } | null;
+  decidedAt: string | null;
+  decisionReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface McpWorkspaceOverview {
+  builtinTools: BuiltinToolDescriptor[];
+  allowedOriginsConfigured: string[];
+  servers: McpServerRecord[];
+  tools: McpToolRecord[];
+  recentCalls: McpToolCallAuditRecord[];
+}

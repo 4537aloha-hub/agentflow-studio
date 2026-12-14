@@ -3418,3 +3418,304 @@ describe('Model Profiles management, AES-256-GCM encryption, SSRF protection and
     expect(delRes.status).toBe(204);
   }, 30_000);
 });
+
+describe('6D real MCP server integration, allowlist, schema validation, approval interception and retry', () => {
+  it('syncs tools from a real JSON-RPC MCP server, enforces allowlist/auth/output limits, intercepts high-risk approvals, and retries failed calls', async () => {
+    const validToken = 'mcp-integration-secret-token-999';
+    let flakyCount = 0;
+    let refundExecutions = 0;
+
+    const mcpServer = createHttpServer(async (req, res) => {
+      if (req.headers.authorization !== `Bearer ${validToken}`) {
+        res.writeHead(401, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: null,
+            error: { code: -32001, message: 'Unauthorized' },
+          }),
+        );
+        return;
+      }
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const rpc = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        id: string;
+        method: string;
+        params?: { name?: string; arguments?: Record<string, unknown> };
+      };
+      if (rpc.method === 'initialize') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: rpc.id,
+            result: { protocolVersion: '2025-03-26', capabilities: { tools: {} } },
+          }),
+        );
+        return;
+      }
+      if (rpc.method === 'tools/list') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: rpc.id,
+            result: {
+              tools: [
+                {
+                  name: 'order_lookup',
+                  description: 'Read order status',
+                  inputSchema: {
+                    type: 'object',
+                    required: ['orderId'],
+                    properties: { orderId: { type: 'string' } },
+                    additionalProperties: false,
+                  },
+                  annotations: { readOnlyHint: true },
+                },
+                {
+                  name: 'ticket_refund',
+                  description: 'Refund customer order',
+                  inputSchema: {
+                    type: 'object',
+                    required: ['orderId', 'amount'],
+                    properties: { orderId: { type: 'string' }, amount: { type: 'number' } },
+                    additionalProperties: false,
+                  },
+                  annotations: { destructiveHint: true },
+                },
+                {
+                  name: 'flaky_sync',
+                  description: 'Fails once then succeeds on retry',
+                  inputSchema: {
+                    type: 'object',
+                    required: ['key'],
+                    properties: { key: { type: 'string' } },
+                  },
+                },
+                {
+                  name: 'huge_output',
+                  description: 'Returns oversized response',
+                  inputSchema: { type: 'object', properties: {} },
+                  annotations: { readOnlyHint: true },
+                },
+              ],
+            },
+          }),
+        );
+        return;
+      }
+      if (rpc.method === 'tools/call') {
+        const name = rpc.params?.name;
+        const args = rpc.params?.arguments ?? {};
+        if (name === 'order_lookup') {
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: rpc.id,
+              result: {
+                content: [{ type: 'text', text: `order:${String(args.orderId)}:paid` }],
+                isError: false,
+              },
+            }),
+          );
+          return;
+        }
+        if (name === 'ticket_refund') {
+          refundExecutions += 1;
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: rpc.id,
+              result: {
+                content: [
+                  { type: 'text', text: `refunded:${String(args.orderId)}:${String(args.amount)}` },
+                ],
+                isError: false,
+              },
+            }),
+          );
+          return;
+        }
+        if (name === 'flaky_sync') {
+          flakyCount += 1;
+          if (flakyCount === 1) {
+            res.writeHead(503, { 'Content-Type': 'application/json' }).end(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: rpc.id,
+                error: { code: -32002, message: 'Temporary error' },
+              }),
+            );
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: rpc.id,
+              result: { content: [{ type: 'text', text: 'synced-ok' }], isError: false },
+            }),
+          );
+          return;
+        }
+        if (name === 'huge_output') {
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: rpc.id,
+              result: { content: [{ type: 'text', text: 'A'.repeat(4096) }], isError: false },
+            }),
+          );
+          return;
+        }
+      }
+      res.writeHead(404).end();
+    });
+
+    await new Promise<void>((resolveListen) => mcpServer.listen(0, '127.0.0.1', resolveListen));
+    const addr = mcpServer.address();
+    if (!addr || typeof addr === 'string') throw new Error('MCP test server failed to bind.');
+    const mcpOrigin = `http://127.0.0.1:${addr.port}`;
+    const mcpEndpoint = `${mcpOrigin}/mcp`;
+    const prevAllowlist = process.env.MCP_ALLOWED_ORIGINS;
+    process.env.MCP_ALLOWED_ORIGINS = mcpOrigin;
+
+    try {
+      // 1. Unlisted origin must be rejected with 403 MCP_ORIGIN_NOT_ALLOWED.
+      const blockedServer = await api<{ code: string }>(
+        `/workspaces/${owner.workspaceId}/mcp/servers`,
+        {
+          token: owner.token,
+          method: 'POST',
+          body: { name: 'Blocked MCP', endpointUrl: 'https://evil.example.com/mcp' },
+        },
+      );
+      expect(blockedServer.status).toBe(403);
+      expect(blockedServer.body.code).toBe('MCP_ORIGIN_NOT_ALLOWED');
+
+      // 2. Create server with bad token -> sync must be rejected (403 MCP_AUTH_FAILED).
+      const created = await api<{ id: string; hasAuthSecret: boolean }>(
+        `/workspaces/${owner.workspaceId}/mcp/servers`,
+        {
+          token: owner.token,
+          method: 'POST',
+          body: {
+            name: `Real MCP ${randomUUID().slice(0, 6)}`,
+            endpointUrl: mcpEndpoint,
+            authSecret: 'wrong-token-value',
+            maxOutputBytes: 1024,
+          },
+        },
+      );
+      expect(created.status).toBe(201);
+      expect(created.body.hasAuthSecret).toBe(true);
+      expect(JSON.stringify(created.body)).not.toContain('wrong-token-value');
+
+      const badSync = await api<{ code: string }>(
+        `/workspaces/${owner.workspaceId}/mcp/servers/${created.body.id}/sync`,
+        { token: owner.token, method: 'POST' },
+      );
+      expect(badSync.status).toBe(403);
+      expect(badSync.body.code).toBe('MCP_AUTH_FAILED');
+
+      // 3. Update with valid token -> sync discovers all 4 real tools.
+      const patched = await api(`/workspaces/${owner.workspaceId}/mcp/servers/${created.body.id}`, {
+        token: owner.token,
+        method: 'PATCH',
+        body: { authSecret: validToken },
+      });
+      expect(patched.status).toBe(200);
+      expect(JSON.stringify(patched.body)).not.toContain(validToken);
+
+      const synced = await api<{
+        syncedCount: number;
+        tools: Array<{ id: string; toolName: string; riskLevel: string; requireApproval: boolean }>;
+      }>(`/workspaces/${owner.workspaceId}/mcp/servers/${created.body.id}/sync`, {
+        token: owner.token,
+        method: 'POST',
+      });
+      expect(synced.status).toBe(200);
+      expect(synced.body.syncedCount).toBe(4);
+
+      const lookupTool = synced.body.tools.find((t) => t.toolName === 'order_lookup')!;
+      const refundTool = synced.body.tools.find((t) => t.toolName === 'ticket_refund')!;
+      const flakyTool = synced.body.tools.find((t) => t.toolName === 'flaky_sync')!;
+      const hugeTool = synced.body.tools.find((t) => t.toolName === 'huge_output')!;
+      expect(refundTool).toMatchObject({ riskLevel: 'high', requireApproval: true });
+
+      // 4. Schema validation rejects missing required parameter (422).
+      const badArgs = await api<{ code: string }>(
+        `/workspaces/${owner.workspaceId}/mcp/tools/${lookupTool.id}/invoke`,
+        { token: owner.token, method: 'POST', body: { arguments: {} } },
+      );
+      expect(badArgs.status).toBe(422);
+      expect(badArgs.body.code).toBe('MCP_INVALID_ARGUMENTS');
+
+      // 5. Low-risk tool executes immediately and persists succeeded audit.
+      const lookupRun = await api<{ status: string; output: unknown }>(
+        `/workspaces/${owner.workspaceId}/mcp/tools/${lookupTool.id}/invoke`,
+        { token: owner.token, method: 'POST', body: { arguments: { orderId: 'ORD-1001' } } },
+      );
+      expect(lookupRun.status).toBe(200);
+      expect(lookupRun.body.status).toBe('succeeded');
+      expect(JSON.stringify(lookupRun.body.output)).toContain('order:ORD-1001:paid');
+
+      // 6. High-risk tool intercepts for approval (not executed until approved).
+      const pendingRefund = await api<{ id: string; status: string }>(
+        `/workspaces/${owner.workspaceId}/mcp/tools/${refundTool.id}/invoke`,
+        {
+          token: owner.token,
+          method: 'POST',
+          body: { arguments: { orderId: 'ORD-1001', amount: 120 } },
+        },
+      );
+      expect(pendingRefund.status).toBe(200);
+      expect(pendingRefund.body.status).toBe('pending_approval');
+      expect(refundExecutions).toBe(0);
+
+      // Viewer cannot approve (403).
+      const viewerApprove = await api(
+        `/workspaces/${owner.workspaceId}/mcp/calls/${pendingRefund.body.id}/approve`,
+        { token: viewer.token, method: 'POST' },
+      );
+      expect(viewerApprove.status).toBe(403);
+
+      // Owner approves -> executes real MCP server tool.
+      const approvedRefund = await api<{ status: string; output: unknown }>(
+        `/workspaces/${owner.workspaceId}/mcp/calls/${pendingRefund.body.id}/approve`,
+        { token: owner.token, method: 'POST' },
+      );
+      expect(approvedRefund.status).toBe(200);
+      expect(approvedRefund.body.status).toBe('succeeded');
+      expect(refundExecutions).toBe(1);
+      expect(JSON.stringify(approvedRefund.body.output)).toContain('refunded:ORD-1001:120');
+
+      // 7. Flaky tool fails first, then succeeds on controlled retry.
+      const failedCall = await api<{ id: string; status: string; errorCode: string }>(
+        `/workspaces/${owner.workspaceId}/mcp/tools/${flakyTool.id}/invoke`,
+        { token: owner.token, method: 'POST', body: { arguments: { key: 'job-1' } } },
+      );
+      expect(failedCall.status).toBe(200);
+      expect(failedCall.body.status).toBe('failed');
+      expect(failedCall.body.errorCode).toBe('MCP_REMOTE_ERROR');
+
+      const retriedCall = await api<{ status: string; retryCount: number; output: unknown }>(
+        `/workspaces/${owner.workspaceId}/mcp/calls/${failedCall.body.id}/retry`,
+        { token: owner.token, method: 'POST' },
+      );
+      expect(retriedCall.status).toBe(200);
+      expect(retriedCall.body).toMatchObject({ status: 'succeeded', retryCount: 1 });
+      expect(JSON.stringify(retriedCall.body.output)).toContain('synced-ok');
+
+      // 8. Output exceeding maxOutputBytes (1024 B) is blocked with MCP_OUTPUT_TOO_LARGE.
+      const hugeCall = await api<{ status: string; errorCode: string }>(
+        `/workspaces/${owner.workspaceId}/mcp/tools/${hugeTool.id}/invoke`,
+        { token: owner.token, method: 'POST', body: { arguments: {} } },
+      );
+      expect(hugeCall.status).toBe(200);
+      expect(hugeCall.body).toMatchObject({ status: 'failed', errorCode: 'MCP_OUTPUT_TOO_LARGE' });
+    } finally {
+      if (prevAllowlist === undefined) delete process.env.MCP_ALLOWED_ORIGINS;
+      else process.env.MCP_ALLOWED_ORIGINS = prevAllowlist;
+      await new Promise<void>((resolveClose) => mcpServer.close(() => resolveClose()));
+    }
+  }, 45_000);
+});

@@ -87,6 +87,12 @@ export function createAppRouter(
         meta: { title: '模型管理', requiresAuth: true },
       },
       {
+        path: '/tools',
+        name: 'tools-mcp',
+        component: () => import('@/features/mcp/pages/ToolsMcpPage.vue'),
+        meta: { title: '工具与 MCP', requiresAuth: true },
+      },
+      {
         path: '/runs',
         name: 'run-debug',
         component: () => import('@/features/workflow-runs/RunDebugPage.vue'),

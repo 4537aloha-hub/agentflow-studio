@@ -17,6 +17,7 @@ import { DatasetsModule } from './modules/datasets/datasets.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { PublishedAppsModule } from './modules/published-apps/published-apps.module.js';
 import { ModelProfilesModule } from './modules/model-profiles/model-profiles.module.js';
+import { McpModule } from './modules/mcp/mcp.module.js';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { ModelProfilesModule } from './modules/model-profiles/model-profiles.mod
     AnalyticsModule,
     PublishedAppsModule,
     ModelProfilesModule,
+    McpModule,
   ],
   controllers: [HealthController],
   providers: [

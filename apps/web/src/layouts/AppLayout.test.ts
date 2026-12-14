@@ -84,6 +84,12 @@ async function mountLayout() {
         meta: { title: '模型管理' },
       },
       {
+        path: '/tools',
+        name: 'tools-mcp',
+        component: dashboardStub,
+        meta: { title: '工具与 MCP' },
+      },
+      {
         path: '/analytics',
         name: 'analytics',
         component: dashboardStub,
