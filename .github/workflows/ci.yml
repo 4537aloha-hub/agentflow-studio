@@ -1,0 +1,160 @@
+name: AgentFlow Studio CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  NODE_ENV: test
+
+jobs:
+  quality:
+    name: Format, Lint, Typecheck & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Format check
+        run: pnpm format:check
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck & build
+        run: pnpm typecheck
+
+  unit-tests:
+    name: Unit Tests (No External Services)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace packages
+        run: pnpm build
+      - name: Run unit tests across all packages
+        run: pnpm test:unit
+
+  integration-tests:
+    name: Integration Tests (PostgreSQL 18 + pgvector & Redis)
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_USER: agentflow
+          POSTGRES_PASSWORD: agentflow_ci_password
+          POSTGRES_DB: agentflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U agentflow -d agentflow_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+      redis:
+        image: redis:8.10.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DATABASE_URL: postgresql://agentflow:agentflow_ci_password@127.0.0.1:5432/agentflow_test?schema=public
+      DIRECT_URL: postgresql://agentflow:agentflow_ci_password@127.0.0.1:5432/agentflow_test?schema=public
+      DB_TEST_URL: postgresql://agentflow:agentflow_ci_password@127.0.0.1:5432/agentflow_test?schema=public
+      REDIS_URL: redis://127.0.0.1:6379/15
+      REDIS_TEST_URL: redis://127.0.0.1:6379/15
+      AUTH_JWT_SECRET: agentflow-ci-jwt-secret-must-be-at-least-32-bytes-long
+      WEB_ORIGIN: http://127.0.0.1:5173
+      LLM_PROVIDER: disabled
+      DOCUMENT_EMBEDDING_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build monorepo
+        run: pnpm build
+      - name: Run database, worker and API integration suites
+        run: pnpm test:integration
+
+  e2e:
+    name: Full-Stack E2E (Create -> Edit -> Run -> Debug -> Publish)
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg18
+        env:
+          POSTGRES_USER: agentflow
+          POSTGRES_PASSWORD: agentflow_ci_password
+          POSTGRES_DB: agentflow_e2e_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U agentflow -d agentflow_e2e_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+      redis:
+        image: redis:8.10.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      E2E_DATABASE_URL: postgresql://agentflow:agentflow_ci_password@127.0.0.1:5432/agentflow_e2e_test?schema=public
+      E2E_REDIS_URL: redis://127.0.0.1:6379/14
+      AUTH_JWT_SECRET: agentflow-ci-jwt-secret-must-be-at-least-32-bytes-long
+      CHROME_EXECUTABLE: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build monorepo
+        run: pnpm build
+      - name: Run real Chrome + API + Worker E2E suite
+        run: pnpm test:e2e -- --out e2e-report.json
+      - name: Upload E2E report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: e2e-report.json
+          if-no-files-found: ignore

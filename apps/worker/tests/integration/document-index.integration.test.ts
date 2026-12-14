@@ -137,9 +137,15 @@ async function stopWorker() {
 beforeAll(async () => {
   const databaseName = new URL(process.env.DATABASE_URL ?? '').pathname;
   const redisUrl = new URL(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379/0');
-  if (databaseName !== '/agentflow_5b_test' || redisUrl.pathname !== '/15') {
+  const allowedDatabases = new Set([
+    '/agentflow_test',
+    '/agentflow_5a_test',
+    '/agentflow_5b_test',
+    '/agentflow_e2e_test',
+  ]);
+  if (!allowedDatabases.has(databaseName) || redisUrl.pathname !== '/15') {
     throw new Error(
-      'Worker integration suite must use agentflow_5b_test and isolated Redis DB 15.',
+      'Worker integration suite must use an isolated test database and isolated Redis DB 15.',
     );
   }
   storageRoot = await mkdtemp(join(tmpdir(), 'agentflow-5b-worker-files-'));

@@ -27,6 +27,11 @@
     "lint": "eslint .",
     "typecheck": "pnpm -r run build && pnpm -r run typecheck",
     "test": "pnpm -r run build && pnpm -r --if-present run test",
+    "test:unit": "pnpm -r --if-present run test",
+    "test:integration": "pnpm db:test",
+    "test:e2e": "node tests/e2e/core-lifecycle.e2e.mjs",
+    "test:perf": "node tests/performance/run-browser-benchmark.mjs --label verify",
+    "ci:verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit",
     "build": "pnpm -r run build",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,cjs,vue,scss,json,yaml,yml,md}\" \"!**/node_modules/**\" \"!**/dist/**\" \"!pnpm-lock.yaml\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs,vue,scss,json,yaml,yml,md}\" \"!**/node_modules/**\" \"!**/dist/**\" \"!pnpm-lock.yaml\""

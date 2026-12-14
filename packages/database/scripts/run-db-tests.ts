@@ -18,7 +18,12 @@ if (!testUrl) {
 
 const databaseUrl = new URL(testUrl);
 const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\//, ''));
-const allowedTestDatabases = new Set(['agentflow_test', 'agentflow_5a_test', 'agentflow_5b_test']);
+const allowedTestDatabases = new Set([
+  'agentflow_test',
+  'agentflow_5a_test',
+  'agentflow_5b_test',
+  'agentflow_e2e_test',
+]);
 if (!['localhost', '127.0.0.1', '::1'].includes(databaseUrl.hostname)) {
   throw new Error('Database integration tests only accept a loopback PostgreSQL URL.');
 }

@@ -21,7 +21,12 @@ const databaseUrl = new URL(testDatabaseUrl);
 const redisUrl = new URL(redisTestUrl);
 const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\//, ''));
 const redisDatabase = redisUrl.pathname.replace(/^\//, '');
-const allowedTestDatabases = new Set(['agentflow_test', 'agentflow_5a_test', 'agentflow_5b_test']);
+const allowedTestDatabases = new Set([
+  'agentflow_test',
+  'agentflow_5a_test',
+  'agentflow_5b_test',
+  'agentflow_e2e_test',
+]);
 if (
   !['localhost', '127.0.0.1', '::1'].includes(databaseUrl.hostname) ||
   !allowedTestDatabases.has(databaseName)

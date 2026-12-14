@@ -18,12 +18,18 @@ const databaseUrl = new URL(testDatabaseUrl);
 const redisUrl = new URL(redisTestUrl);
 const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\//u, ''));
 const redisDatabase = redisUrl.pathname.replace(/^\//u, '');
+const allowedTestDatabases = new Set([
+  'agentflow_test',
+  'agentflow_5a_test',
+  'agentflow_5b_test',
+  'agentflow_e2e_test',
+]);
 if (
   !['localhost', '127.0.0.1', '::1'].includes(databaseUrl.hostname) ||
-  databaseName !== 'agentflow_5b_test'
+  !allowedTestDatabases.has(databaseName)
 ) {
   throw new Error(
-    'Worker integration tests only accept the isolated loopback agentflow_5b_test database.',
+    'Worker integration tests only accept isolated loopback test databases (agentflow_test, agentflow_5a_test, agentflow_5b_test, agentflow_e2e_test).',
   );
 }
 if (!['localhost', '127.0.0.1', '::1'].includes(redisUrl.hostname) || redisDatabase !== '15') {
@@ -42,7 +48,13 @@ const testEnvironment = {
 const vitestCli = resolve(process.cwd(), '../../node_modules/vitest/vitest.mjs');
 const result = spawnSync(
   process.execPath,
-  [vitestCli, 'run', '--config', 'vitest.integration.config.ts'],
+  [
+    vitestCli,
+    'run',
+    '--config',
+    'vitest.integration.config.ts',
+    ...process.argv.slice(2).filter((argument) => argument !== '--'),
+  ],
   { cwd: process.cwd(), env: testEnvironment, stdio: 'inherit' },
 );
 if (result.error) throw result.error;

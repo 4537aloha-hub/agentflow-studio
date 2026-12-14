@@ -12,11 +12,20 @@ const databaseUrl = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('Set DATABASE_URL in the root .env before seeding.');
 const parsedUrl = new URL(databaseUrl);
 const databaseName = decodeURIComponent(parsedUrl.pathname.replace(/^\//, ''));
+const allowedSeedDatabases = new Set([
+  'agentflow',
+  'agentflow_test',
+  'agentflow_5a_test',
+  'agentflow_5b_test',
+  'agentflow_e2e_test',
+]);
 if (
   !['localhost', '127.0.0.1', '::1'].includes(parsedUrl.hostname) ||
-  databaseName !== 'agentflow'
+  !allowedSeedDatabases.has(databaseName)
 ) {
-  throw new Error('The demo seed only accepts the local agentflow database.');
+  throw new Error(
+    'The demo seed only accepts local loopback agentflow or isolated test databases.',
+  );
 }
 
 const prisma = createPrismaClient(databaseUrl);

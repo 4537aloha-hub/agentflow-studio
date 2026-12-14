@@ -1,0 +1,90 @@
+{
+  "status": "PASS",
+  "totalDurationMs": 13532,
+  "measuredAt": "2026-12-14T16:38:31.287Z",
+  "steps": [
+    {
+      "name": "isolated-db-migrate-and-idempotent-seed",
+      "status": "PASS",
+      "durationMs": 4925,
+      "detail": {
+        "database": "agentflow_e2e_test",
+        "seedRuns": 2
+      }
+    },
+    {
+      "name": "boot-real-api-worker-web-chrome",
+      "status": "PASS",
+      "durationMs": 5675,
+      "detail": {
+        "apiPort": 52586,
+        "webPort": 52587,
+        "queuePrefix": "agentflow_e2e_0b70f3df60a8"
+      }
+    },
+    {
+      "name": "browser-register-and-workspace-bootstrap",
+      "status": "PASS",
+      "durationMs": 561,
+      "detail": {
+        "email": "e2e-cd5d0202@example.test",
+        "workspaceId": "53088d16-a726-4cb6-b9c8-d1a1d527a1e2"
+      }
+    },
+    {
+      "name": "create-application-and-workflow",
+      "status": "PASS",
+      "durationMs": 94,
+      "detail": {
+        "applicationId": "3b57208b-f46b-48b0-88e5-6a2490d1dc55",
+        "workflowId": "833185ad-df14-4133-842f-60b02b99605e"
+      }
+    },
+    {
+      "name": "edit-draft-optimistic-lock-and-verify-canvas-ui",
+      "status": "PASS",
+      "durationMs": 468,
+      "detail": {
+        "revision": 2,
+        "conflictStatus": 409,
+        "nodeCount": 3,
+        "hasWorkflowName": true,
+        "hasRevision2": true
+      }
+    },
+    {
+      "name": "run-workflow-via-worker-and-verify-sse-stream",
+      "status": "PASS",
+      "durationMs": 532,
+      "detail": {
+        "runId": "a4528ce7-4788-4a49-9fb3-95984c763923",
+        "sseEventCount": 9,
+        "finalEvent": "run.completed"
+      }
+    },
+    {
+      "name": "verify-run-debug-page-in-chrome",
+      "status": "PASS",
+      "durationMs": 380,
+      "detail": {
+        "runId": "a4528ce7-4788-4a49-9fb3-95984c763923",
+        "timelineItems": 9,
+        "matchedOutput": "Hello, AgentFlow E2E!"
+      }
+    },
+    {
+      "name": "publish-version-private-webapp-api-token-and-audit",
+      "status": "PASS",
+      "durationMs": 881,
+      "detail": {
+        "versionNumber": 1,
+        "slug": "e2e-app-cd5d0202",
+        "anonDescribeStatus": 200,
+        "anonInvokeStatus": 401,
+        "publishedRunId": "1a0a18c6-82ff-4b61-bb1e-57c8450789ea",
+        "publishedRunStatus": "succeeded",
+        "auditEntries": 2
+      }
+    }
+  ]
+}
