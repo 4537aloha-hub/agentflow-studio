@@ -16,6 +16,7 @@ import { AgentConversationsModule } from './modules/agent-conversations/agent-co
 import { DatasetsModule } from './modules/datasets/datasets.module.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { PublishedAppsModule } from './modules/published-apps/published-apps.module.js';
+import { ModelProfilesModule } from './modules/model-profiles/model-profiles.module.js';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { PublishedAppsModule } from './modules/published-apps/published-apps.mod
     DatasetsModule,
     AnalyticsModule,
     PublishedAppsModule,
+    ModelProfilesModule,
   ],
   controllers: [HealthController],
   providers: [

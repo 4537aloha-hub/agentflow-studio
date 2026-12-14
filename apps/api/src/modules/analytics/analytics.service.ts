@@ -400,7 +400,32 @@ export class AnalyticsService {
           b.executions - a.executions,
       );
 
-    const pricingTable = loadModelPricingTable();
+    const basePricing = loadModelPricingTable();
+    const workspacePricedProfiles = await client.modelProfile.findMany({
+      where: {
+        workspaceId,
+        provider: 'openai_compatible',
+        inputPricePerMillionUsd: { not: null },
+        outputPricePerMillionUsd: { not: null },
+      },
+      select: {
+        model: true,
+        inputPricePerMillionUsd: true,
+        outputPricePerMillionUsd: true,
+      },
+    });
+    const pricingTable = { ...basePricing };
+    for (const profile of workspacePricedProfiles) {
+      if (
+        typeof profile.inputPricePerMillionUsd === 'number' &&
+        typeof profile.outputPricePerMillionUsd === 'number'
+      ) {
+        pricingTable[profile.model.trim().toLowerCase()] = {
+          inputPerMillionUsd: profile.inputPricePerMillionUsd,
+          outputPerMillionUsd: profile.outputPricePerMillionUsd,
+        };
+      }
+    }
     const usage = aggregateTokenUsageAndCost(usageRecords, pricingTable);
 
     return {

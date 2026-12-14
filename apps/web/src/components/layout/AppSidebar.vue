@@ -38,7 +38,7 @@ const navigationGroups = [
   {
     label: '运行与配置',
     items: [
-      { label: '模型管理', mark: '模', available: false },
+      { label: '模型管理', mark: '模', to: '/models', available: true },
       { label: '工具与 MCP', mark: '工', available: false },
       { label: '运行调试', mark: '调', to: '/runs', available: true },
       { label: '运行分析', mark: '析', to: '/analytics', available: true },
@@ -84,6 +84,7 @@ const navigationGroups = [
                   (item.to === '/workflows' && route.path.startsWith('/workflows')) ||
                   (item.to === '/agent' && route.path.startsWith('/agent')) ||
                   (item.to === '/knowledge' && route.path.startsWith('/knowledge')) ||
+                  (item.to === '/models' && route.path.startsWith('/models')) ||
                   (item.to === '/analytics' && route.path.startsWith('/analytics')),
               }"
               :aria-label="item.label"

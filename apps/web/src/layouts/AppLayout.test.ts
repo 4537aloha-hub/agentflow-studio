@@ -78,6 +78,12 @@ async function mountLayout() {
         meta: { title: '工作流详情' },
       },
       {
+        path: '/models',
+        name: 'models',
+        component: dashboardStub,
+        meta: { title: '模型管理' },
+      },
+      {
         path: '/analytics',
         name: 'analytics',
         component: dashboardStub,

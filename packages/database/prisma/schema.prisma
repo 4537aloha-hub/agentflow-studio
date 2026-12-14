@@ -92,6 +92,11 @@ enum PublishedAppUiMode {
   form
 }
 
+enum ModelProviderType {
+  mock
+  openai_compatible
+}
+
 model User {
   id                    String              @id @default(uuid()) @db.Uuid
   email                 String              @unique @db.VarChar(320)
@@ -112,6 +117,8 @@ model User {
   createdPublishedApps  PublishedApp[]      @relation("PublishedAppCreator")
   updatedPublishedApps  PublishedApp[]      @relation("PublishedAppUpdater")
   createdAppTokens      PublishedAppToken[]
+  createdModelProfiles  ModelProfile[]      @relation("ModelProfileCreator")
+  updatedModelProfiles  ModelProfile[]      @relation("ModelProfileUpdater")
 
   @@index([createdAt])
 }
@@ -149,6 +156,7 @@ model Workspace {
   publishedApps      PublishedApp[]
   publishedAppTokens PublishedAppToken[]
   publishedAppAudits PublishedAppAuditLog[]
+  modelProfiles      ModelProfile[]
 
   @@index([createdAt])
 }
@@ -730,4 +738,37 @@ model PublishedAppAuditLog {
   @@index([publishedAppId, createdAt])
   @@index([publishedAppId, runId])
   @@index([workspaceId, createdAt])
+}
+
+model ModelProfile {
+  id                       String            @id @default(uuid()) @db.Uuid
+  workspaceId              String            @db.Uuid
+  profileKey               String            @db.VarChar(80)
+  name                     String            @db.VarChar(160)
+  provider                 ModelProviderType
+  model                    String            @db.VarChar(160)
+  baseUrl                  String?           @db.VarChar(500)
+  apiKeyEncrypted          String?           @db.Text
+  apiKeyMasked             String?           @db.VarChar(32)
+  temperatureMode          String            @default("send") @db.VarChar(16)
+  tokenParameter           String            @default("max_completion_tokens") @db.VarChar(32)
+  timeoutMs                Int               @default(15000)
+  toolCallingSupported     Boolean           @default(false)
+  inputPricePerMillionUsd  Float?
+  outputPricePerMillionUsd Float?
+  isDefault                Boolean           @default(false)
+  enabled                  Boolean           @default(true)
+  lastTestedAt             DateTime?         @db.Timestamptz(6)
+  lastTestStatus           String?           @db.VarChar(24)
+  lastTestMessage          String?           @db.VarChar(300)
+  createdById              String            @db.Uuid
+  updatedById              String            @db.Uuid
+  createdAt                DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt                DateTime          @updatedAt @db.Timestamptz(6)
+  workspace                Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy                User              @relation("ModelProfileCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  updatedBy                User              @relation("ModelProfileUpdater", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([workspaceId, profileKey])
+  @@index([workspaceId, isDefault, updatedAt])
 }

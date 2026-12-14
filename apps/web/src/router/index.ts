@@ -81,6 +81,12 @@ export function createAppRouter(
         meta: { title: '工作流详情', requiresAuth: true },
       },
       {
+        path: '/models',
+        name: 'models',
+        component: () => import('@/features/model-profiles/pages/ModelProfilesPage.vue'),
+        meta: { title: '模型管理', requiresAuth: true },
+      },
+      {
         path: '/runs',
         name: 'run-debug',
         component: () => import('@/features/workflow-runs/RunDebugPage.vue'),

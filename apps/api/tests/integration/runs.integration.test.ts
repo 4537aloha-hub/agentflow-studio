@@ -3306,3 +3306,115 @@ describe('6B published WebApps, default-private access control, one-time API tok
     expect(crossKbPublish.body.code).toBe('KNOWLEDGE_DATASET_FORBIDDEN');
   }, 45_000);
 });
+
+describe('Model Profiles management, AES-256-GCM encryption, SSRF protection and RBAC', () => {
+  it('encrypts API keys at rest, blocks SSRF base URLs, tests mock profile, and enforces RBAC', async () => {
+    const outsider = await account();
+    const secretKey = 'sk-never-leak-to-browser-99887766';
+    const profileKey = `gpt-mini-${randomUUID().slice(0, 6)}`;
+
+    // 1. SSRF base URL must be rejected with 422.
+    const ssrfRes = await api<{ code: string }>(`/workspaces/${owner.workspaceId}/model-profiles`, {
+      token: owner.token,
+      method: 'POST',
+      body: {
+        profileKey: `ssrf-${randomUUID().slice(0, 6)}`,
+        name: 'Bad SSRF Model',
+        provider: 'openai_compatible',
+        model: 'gpt-4o-mini',
+        baseUrl: 'https://169.254.169.254/latest',
+        apiKey: secretKey,
+      },
+    });
+    expect(ssrfRes.status).toBe(422);
+    expect(ssrfRes.body.code).toBe('INVALID_MODEL_BASE_URL');
+
+    // 2. Owner creates OpenAI-compatible profile -> response never contains plaintext or ciphertext.
+    const created = await api<{
+      id: string;
+      hasApiKey: boolean;
+      apiKeyMasked: string | null;
+      isDefault: boolean;
+    }>(`/workspaces/${owner.workspaceId}/model-profiles`, {
+      token: owner.token,
+      method: 'POST',
+      body: {
+        profileKey,
+        name: 'OpenAI GPT-4o Mini',
+        provider: 'openai_compatible',
+        model: 'gpt-4o-mini',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKey: secretKey,
+        inputPricePerMillionUsd: 0.15,
+        outputPricePerMillionUsd: 0.6,
+        isDefault: true,
+      },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      hasApiKey: true,
+      apiKeyMasked: 'sk-••••7766',
+      isDefault: true,
+    });
+    expect(JSON.stringify(created.body)).not.toContain(secretKey);
+
+    const dbRow = await db.modelProfile.findUniqueOrThrow({ where: { id: created.body.id } });
+    expect(dbRow.apiKeyEncrypted).toMatch(/^v1:[0-9a-f]{24}:[0-9a-f]{32}:[0-9a-f]+$/);
+    expect(dbRow.apiKeyEncrypted).not.toContain(secretKey);
+
+    // 3. Create mock profile & run connectivity test.
+    const mockRes = await api<{ id: string }>(`/workspaces/${owner.workspaceId}/model-profiles`, {
+      token: owner.token,
+      method: 'POST',
+      body: {
+        profileKey: `mock-${randomUUID().slice(0, 6)}`,
+        name: 'Local Mock Provider',
+        provider: 'mock',
+        model: 'mock-model',
+      },
+    });
+    expect(mockRes.status).toBe(201);
+
+    const testRes = await api<{ ok: boolean; status: string }>(
+      `/workspaces/${owner.workspaceId}/model-profiles/${mockRes.body.id}/test`,
+      { token: owner.token, method: 'POST' },
+    );
+    expect(testRes.status).toBe(200);
+    expect(testRes.body).toMatchObject({ ok: true, status: 'ok' });
+
+    // 4. Viewer can list (without secret) but cannot create/test/delete; outsider receives 403.
+    const viewerList = await api<{ items: Array<{ id: string }> }>(
+      `/workspaces/${owner.workspaceId}/model-profiles`,
+      { token: viewer.token },
+    );
+    expect(viewerList.status).toBe(200);
+    expect(JSON.stringify(viewerList.body)).not.toContain(secretKey);
+
+    const viewerCreate = await api(`/workspaces/${owner.workspaceId}/model-profiles`, {
+      token: viewer.token,
+      method: 'POST',
+      body: {
+        profileKey: 'viewer-attempt',
+        name: 'Blocked',
+        provider: 'mock',
+        model: 'mock-model',
+      },
+    });
+    expect(viewerCreate.status).toBe(403);
+
+    const outsiderList = await api(`/workspaces/${owner.workspaceId}/model-profiles`, {
+      token: outsider.token,
+    });
+    expect(outsiderList.status).toBe(403);
+
+    // 5. Delete profile returns 204.
+    const delRes = await fetch(
+      `${base}/api/workspaces/${owner.workspaceId}/model-profiles/${mockRes.body.id}`,
+      {
+        method: 'DELETE',
+        headers: { Origin: origin, Authorization: `Bearer ${owner.token}` },
+      },
+    );
+    expect(delRes.status).toBe(204);
+  }, 30_000);
+});

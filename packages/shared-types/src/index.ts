@@ -413,3 +413,54 @@ export interface PublicWebAppRunResponse {
   result: JsonValue;
   error: { code: string; message: string | null } | null;
 }
+
+export const MODEL_PROVIDER_TYPES = ['mock', 'openai_compatible'] as const;
+export type ModelProviderType = (typeof MODEL_PROVIDER_TYPES)[number];
+
+export interface ModelProfileRecord {
+  id: Identifier;
+  workspaceId: Identifier;
+  profileKey: string;
+  name: string;
+  provider: ModelProviderType;
+  model: string;
+  baseUrl: string | null;
+  hasApiKey: boolean;
+  apiKeyMasked: string | null;
+  temperatureMode: 'send' | 'omit';
+  tokenParameter: 'max_completion_tokens' | 'max_tokens';
+  timeoutMs: number;
+  toolCallingSupported: boolean;
+  inputPricePerMillionUsd: number | null;
+  outputPricePerMillionUsd: number | null;
+  isDefault: boolean;
+  enabled: boolean;
+  lastTestedAt: string | null;
+  lastTestStatus: 'ok' | 'failed' | null;
+  lastTestMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RuntimeEnvModelSummary {
+  configured: boolean;
+  profileKey: string;
+  provider: string;
+  model: string | null;
+  toolCallingSupported: boolean;
+}
+
+export interface ModelProfileListResponse {
+  items: ModelProfileRecord[];
+  runtimeEnvProfile: RuntimeEnvModelSummary;
+}
+
+export interface ModelProfileTestResult {
+  ok: boolean;
+  provider: ModelProviderType;
+  model: string;
+  latencyMs: number;
+  status: 'ok' | 'failed';
+  message: string;
+  testedAt: string;
+}
