@@ -17,17 +17,23 @@ import { ApplicationsService } from '../applications/applications.service.js';
 import {
   CopyWorkflowDto,
   CreateWorkflowDto,
+  PublishWorkflowDto,
+  RollbackWorkflowVersionDto,
   SaveWorkflowDraftDto,
   UpdateWorkflowDto,
   WorkflowListQueryDto,
+  WorkflowVersionDiffQueryDto,
+  WorkflowVersionListQueryDto,
 } from './workflows.dto.js';
 import { WorkflowsService } from './workflows.service.js';
+import { WorkflowVersionsService } from './workflow-versions.service.js';
 
 @Controller('workspaces/:workspaceId')
 @UseGuards(WorkspaceRolesGuard)
 export class WorkflowsController {
   constructor(
     private readonly workflows: WorkflowsService,
+    private readonly versions: WorkflowVersionsService,
     private readonly applications: ApplicationsService,
   ) {}
 
@@ -118,5 +124,58 @@ export class WorkflowsController {
     @Param('workflowId', ParseUUIDPipe) id: string,
   ) {
     return this.workflows.archive(workspaceId, id);
+  }
+
+  @Post('workflows/:workflowId/publish')
+  @WorkspaceRoles('owner', 'editor')
+  publish(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @CurrentUser() user: AuthPrincipal,
+    @Body() dto: PublishWorkflowDto,
+  ) {
+    return this.versions.publish(workspaceId, workflowId, user.userId, dto);
+  }
+
+  @Get('workflows/:workflowId/versions')
+  @WorkspaceRoles('owner', 'editor', 'viewer')
+  listVersions(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @Query() query: WorkflowVersionListQueryDto,
+  ) {
+    return this.versions.list(workspaceId, workflowId, query);
+  }
+
+  @Get('workflows/:workflowId/versions/diff')
+  @WorkspaceRoles('owner', 'editor', 'viewer')
+  diffVersions(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @Query() query: WorkflowVersionDiffQueryDto,
+  ) {
+    return this.versions.diff(workspaceId, workflowId, query);
+  }
+
+  @Get('workflows/:workflowId/versions/:versionId')
+  @WorkspaceRoles('owner', 'editor', 'viewer')
+  getVersion(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @Param('versionId', ParseUUIDPipe) versionId: string,
+  ) {
+    return this.versions.get(workspaceId, workflowId, versionId);
+  }
+
+  @Post('workflows/:workflowId/versions/:versionId/rollback')
+  @WorkspaceRoles('owner', 'editor')
+  rollbackVersion(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('workflowId', ParseUUIDPipe) workflowId: string,
+    @Param('versionId', ParseUUIDPipe) versionId: string,
+    @CurrentUser() user: AuthPrincipal,
+    @Body() dto: RollbackWorkflowVersionDto,
+  ) {
+    return this.versions.rollback(workspaceId, workflowId, versionId, user.userId, dto);
   }
 }

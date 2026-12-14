@@ -9,7 +9,7 @@ import { Prisma } from '@agentflow/database/client';
 import {
   createEmptyWorkflowDefinition,
   createEmptyWorkflowLayout,
-  validateWorkflowDefinition,
+  migrateWorkflowDefinition,
   validateWorkflowDraftLayout,
 } from '@agentflow/workflow-schema';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -165,11 +165,16 @@ export class WorkflowsService {
     userId: string,
     dto: SaveWorkflowDraftDto,
   ) {
-    if (!validateWorkflowDefinition(dto.definition, workflowId))
+    const migrated = migrateWorkflowDefinition(dto.definition, workflowId);
+    if (!migrated.ok)
       throw new UnprocessableEntityException({
-        code: 'WORKFLOW_DEFINITION_INVALID',
-        message: '工作流定义结构无效或版本不受支持。',
+        code:
+          migrated.code === 'SCHEMA_VERSION_UNSUPPORTED'
+            ? 'SCHEMA_VERSION_UNSUPPORTED'
+            : 'WORKFLOW_DEFINITION_INVALID',
+        message: migrated.message,
       });
+    const normalizedDefinition = migrated.definition;
     if (!validateWorkflowDraftLayout(dto.layout))
       throw new UnprocessableEntityException({
         code: 'WORKFLOW_LAYOUT_INVALID',
@@ -191,8 +196,8 @@ export class WorkflowsService {
       data: {
         draftRevision: { increment: 1 },
         draftUpdatedById: userId,
-        draftSchemaVersion: dto.definition.schemaVersion as string,
-        draftDefinition: dto.definition as Prisma.InputJsonValue,
+        draftSchemaVersion: normalizedDefinition.schemaVersion,
+        draftDefinition: normalizedDefinition as unknown as Prisma.InputJsonValue,
         draftLayout: dto.layout as Prisma.InputJsonValue,
       },
     });

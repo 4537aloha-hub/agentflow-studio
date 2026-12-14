@@ -61,3 +61,26 @@ export class CopyWorkflowDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   name!: string;
 }
+
+export class PublishWorkflowDto {
+  @Type(() => Number) @IsInt() @Min(1) @Max(2_147_483_647) expectedRevision!: number;
+}
+
+export class WorkflowVersionListQueryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
+}
+
+export class WorkflowVersionDiffQueryDto {
+  @IsUUID() from!: string;
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  to!: string;
+}
+
+export class RollbackWorkflowVersionDto {
+  @Type(() => Number) @IsInt() @Min(1) @Max(2_147_483_647) expectedRevision!: number;
+  @IsOptional() @IsIn(['draft', 'publish']) mode: 'draft' | 'publish' = 'draft';
+}

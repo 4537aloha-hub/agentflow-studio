@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createEmptyWorkflowDefinition,
   createEmptyWorkflowLayout,
+  migrateWorkflowDefinition,
   validateWorkflowDefinition,
   validateWorkflowDraftLayout,
 } from '../src/index.js';
@@ -49,5 +50,38 @@ describe('workflow draft contract', () => {
         nodes: [{ id: 'deep', type: 'core.start', definitionVersion: 1, config: nested }],
       }),
     ).toBe(false);
+  });
+
+  it('migrates legacy 0.9 definitions explicitly and rejects unsupported schema versions safely', () => {
+    const legacy = {
+      schemaVersion: '0.9',
+      workflowId: 'wf-legacy',
+      inputs: {
+        type: 'object',
+        properties: { text: { type: 'string' } },
+        required: ['text'],
+        additionalProperties: false,
+      },
+      nodes: [{ id: 'start', type: 'core.start', config: { name: 'Start' } }],
+      edges: [{ id: 'e1', source: 'start', target: 'end' }],
+    };
+    const migrated = migrateWorkflowDefinition(legacy, 'wf-legacy');
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.migratedFrom).toBe('0.9');
+      expect(migrated.definition.schemaVersion).toBe('1.0');
+      expect(migrated.definition.nodes[0]?.definitionVersion).toBe(1);
+      expect(migrated.definition.edges[0]?.sourcePort).toBe('output');
+      expect(migrated.definition.settings).toEqual({ timeoutMs: 30_000, maxSteps: 100 });
+      expect(migrated.notices.length).toBeGreaterThan(0);
+    }
+
+    const unsupported = migrateWorkflowDefinition({ ...legacy, schemaVersion: '0.5' }, 'wf-legacy');
+    expect(unsupported).toMatchObject({
+      ok: false,
+      code: 'SCHEMA_VERSION_UNSUPPORTED',
+      detectedVersion: '0.5',
+      supportedVersion: '1.0',
+    });
   });
 });

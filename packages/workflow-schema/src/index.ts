@@ -1,6 +1,22 @@
 import type { JsonSchema, JsonValue } from '@agentflow/shared-types';
 
 export const WORKFLOW_SCHEMA_VERSION = '1.0' as const;
+export const LEGACY_MIGRATABLE_SCHEMA_VERSIONS = ['0.9'] as const;
+
+export type WorkflowSchemaMigrationResult =
+  | {
+      ok: true;
+      definition: WorkflowDefinition;
+      migratedFrom: (typeof LEGACY_MIGRATABLE_SCHEMA_VERSIONS)[number] | null;
+      notices: string[];
+    }
+  | {
+      ok: false;
+      code: 'SCHEMA_VERSION_UNSUPPORTED' | 'SCHEMA_STRUCTURE_INVALID';
+      detectedVersion: string | null;
+      supportedVersion: typeof WORKFLOW_SCHEMA_VERSION;
+      message: string;
+    };
 
 export interface WorkflowNodeInstance {
   id: string;
@@ -121,6 +137,117 @@ export function validateWorkflowDefinition(
     Number.isSafeInteger(value.settings.maxSteps) &&
     (value.settings.maxSteps as number) > 0
   );
+}
+
+export function migrateWorkflowDefinition(
+  value: unknown,
+  expectedWorkflowId?: string,
+): WorkflowSchemaMigrationResult {
+  if (!isRecord(value)) {
+    return {
+      ok: false,
+      code: 'SCHEMA_STRUCTURE_INVALID',
+      detectedVersion: null,
+      supportedVersion: WORKFLOW_SCHEMA_VERSION,
+      message: '工作流定义必须为 JSON 对象。',
+    };
+  }
+  const detectedVersion = typeof value.schemaVersion === 'string' ? value.schemaVersion : null;
+  if (detectedVersion === WORKFLOW_SCHEMA_VERSION) {
+    if (validateWorkflowDefinition(value, expectedWorkflowId)) {
+      return {
+        ok: true,
+        definition: structuredClone(value),
+        migratedFrom: null,
+        notices: [],
+      };
+    }
+    return {
+      ok: false,
+      code: 'SCHEMA_STRUCTURE_INVALID',
+      detectedVersion,
+      supportedVersion: WORKFLOW_SCHEMA_VERSION,
+      message: '工作流定义（Schema 1.0）结构不完整或 workflowId 不匹配。',
+    };
+  }
+  if (detectedVersion === '0.9') {
+    const notices: string[] = [];
+    const defaultObjectSchema: JsonSchema = {
+      type: 'object',
+      properties: {},
+      required: [],
+      additionalProperties: false,
+    };
+    const rawNodes = Array.isArray(value.nodes) ? value.nodes : null;
+    const rawEdges = Array.isArray(value.edges) ? value.edges : null;
+    if (!rawNodes || !rawEdges) {
+      return {
+        ok: false,
+        code: 'SCHEMA_STRUCTURE_INVALID',
+        detectedVersion,
+        supportedVersion: WORKFLOW_SCHEMA_VERSION,
+        message: '旧版本工作流定义（Schema 0.9）缺少有效的 nodes 或 edges 数组，无法迁移。',
+      };
+    }
+    const migratedNodes = rawNodes.map((item) => {
+      if (!isRecord(item)) return item;
+      const version = item.definitionVersion === undefined ? 1 : item.definitionVersion;
+      if (item.definitionVersion === undefined) {
+        notices.push(`节点 ${String(item.id ?? '')} 补齐默认 definitionVersion = 1。`);
+      }
+      return {
+        ...item,
+        definitionVersion: version,
+        config: item.config === undefined ? {} : item.config,
+      };
+    });
+    const migratedEdges = rawEdges.map((item) => {
+      if (!isRecord(item)) return item;
+      return {
+        ...item,
+        sourcePort: item.sourcePort === undefined ? 'output' : item.sourcePort,
+        targetPort: item.targetPort === undefined ? 'input' : item.targetPort,
+      };
+    });
+    const migratedSettings = isRecord(value.settings)
+      ? value.settings
+      : { timeoutMs: 30_000, maxSteps: 100 };
+    if (!isRecord(value.settings)) {
+      notices.push('补齐默认运行设置（timeoutMs=30000, maxSteps=100）。');
+    }
+    const candidate = {
+      schemaVersion: WORKFLOW_SCHEMA_VERSION,
+      workflowId: value.workflowId,
+      inputs: value.inputs === undefined ? structuredClone(defaultObjectSchema) : value.inputs,
+      outputs: value.outputs === undefined ? structuredClone(defaultObjectSchema) : value.outputs,
+      nodes: migratedNodes,
+      edges: migratedEdges,
+      settings: migratedSettings,
+    };
+    if (validateWorkflowDefinition(candidate, expectedWorkflowId)) {
+      notices.unshift('已将工作流定义从 Schema 0.9 显式迁移至 1.0。');
+      return {
+        ok: true,
+        definition: candidate,
+        migratedFrom: '0.9',
+        notices,
+      };
+    }
+    return {
+      ok: false,
+      code: 'SCHEMA_STRUCTURE_INVALID',
+      detectedVersion,
+      supportedVersion: WORKFLOW_SCHEMA_VERSION,
+      message: '工作流定义（Schema 0.9）迁移后仍未通过 1.0 契约校验，已拒绝加载以避免静默损坏。',
+    };
+  }
+  return {
+    ok: false,
+    code: 'SCHEMA_VERSION_UNSUPPORTED',
+    detectedVersion,
+    supportedVersion: WORKFLOW_SCHEMA_VERSION,
+    message: `工作流 Schema 版本「${detectedVersion ?? '缺失'}」不受支持（当前支持 ${WORKFLOW_SCHEMA_VERSION} 或从 0.9 显式迁移）；已阻止加载以避免静默损坏。`,
+  };
 }
 
 export function validateWorkflowDraftLayout(value: unknown): value is WorkflowDraftLayout {

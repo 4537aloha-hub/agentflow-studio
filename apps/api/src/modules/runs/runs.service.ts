@@ -16,10 +16,7 @@ import { containsRunCredentials, redactRunData } from '@agentflow/shared-types';
 import type { JsonValue } from '@agentflow/shared-types';
 import { RUN_MAX_TIMEOUT_MS } from '@agentflow/run-queue';
 import { AGENT_NODE_TYPE, KNOWLEDGE_RETRIEVAL_NODE_TYPE } from '@agentflow/node-contracts';
-import {
-  validateWorkflowDefinition,
-  validateWorkflowDraftLayout,
-} from '@agentflow/workflow-schema';
+import { migrateWorkflowDefinition, validateWorkflowDraftLayout } from '@agentflow/workflow-schema';
 import { compileWorkflow, validateExecutionInput } from '@agentflow/workflow-core';
 import { PrismaService } from '../../database/prisma.service.js';
 import { RunProducer } from './run-producer.js';
@@ -206,10 +203,20 @@ export class RunsService {
             currentRevision: workflow.draftRevision,
           });
         }
-        const snapshot = version ? version.definition : workflow.draftDefinition;
+        const rawSnapshot = version ? version.definition : workflow.draftDefinition;
+        const migrated = migrateWorkflowDefinition(rawSnapshot, workflowId);
+        if (!migrated.ok) {
+          throw new UnprocessableEntityException({
+            code:
+              migrated.code === 'SCHEMA_VERSION_UNSUPPORTED'
+                ? 'SCHEMA_VERSION_UNSUPPORTED'
+                : 'INVALID_SNAPSHOT',
+            message: migrated.message,
+          });
+        }
+        const snapshot = migrated.definition;
         if (
           !validateExecutionInput(snapshot) ||
-          !validateWorkflowDefinition(snapshot, workflowId) ||
           snapshot.nodes.length > 100 ||
           snapshot.edges.length > 200 ||
           snapshot.nodes.some((node) => node.id.length > 160 || node.type.length > 160) ||

@@ -19,6 +19,7 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import ErrorState from '@/components/feedback/ErrorState.vue';
 import LoadingState from '@/components/feedback/LoadingState.vue';
 import { useWorkspaceStore } from '@/stores/workspaces';
+import WorkflowVersionsPanel from '../components/WorkflowVersionsPanel.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -291,7 +292,7 @@ async function archive() {
           aria-describedby="draft-help"
         />
         <p id="draft-help" class="content-meta">
-          此处保存 1.0 结构化草稿和独立布局元数据。画布编辑目前仅保存在本地，尚未接入草稿写入。
+          此处保存 1.0 结构化草稿和独立布局元数据；草稿编辑与画布自动保存共享同一 revision 乐观锁。
         </p>
         <div v-if="draftError" class="draft-feedback" role="alert">
           <p class="form-error">{{ draftError }}</p>
@@ -316,6 +317,15 @@ async function archive() {
         </div>
         <p v-if="!canWrite" class="permission-note">当前工作空间角色为只读，无法修改工作流。</p>
       </section>
+      <WorkflowVersionsPanel
+        v-if="workspace.currentWorkspaceId"
+        :workspace-id="workspace.currentWorkspaceId"
+        :workflow-id="workflow.id"
+        :draft-revision="draft.revision"
+        :can-write="canWrite"
+        @published="load"
+        @rolled-back="load"
+      />
     </template>
     <dialog v-if="copyDialog" open class="content-dialog" aria-labelledby="copy-workflow-title">
       <form class="content-dialog__panel" @submit.prevent="makeCopy">

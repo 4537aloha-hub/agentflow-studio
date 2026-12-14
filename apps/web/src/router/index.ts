@@ -63,6 +63,12 @@ export function createAppRouter(
         meta: { title: '工作流编辑器', requiresAuth: true, fullscreen: true },
       },
       {
+        path: '/workflows/:workflowId/versions',
+        name: 'workflow-versions',
+        component: () => import('@/features/workflows/pages/WorkflowVersionsPage.vue'),
+        meta: { title: '版本历史', requiresAuth: true },
+      },
+      {
         path: '/workflows/:workflowId',
         name: 'workflow-detail',
         component: () => import('@/features/workflows/pages/WorkflowDetailPage.vue'),

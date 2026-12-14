@@ -2598,3 +2598,168 @@ describe('5C RAG Knowledge Retrieval on the real API, PostgreSQL/pgvector, Redis
     expect(forbidden.body.code).toBe('KNOWLEDGE_DATASET_FORBIDDEN');
   }, 45_000);
 });
+
+describe('6A immutable workflow versions, structural diff, rollback and schema migration', () => {
+  it('publishes immutable snapshots, diffs versions, keeps published runs isolated from draft edits, and rolls back without losing history', async () => {
+    const wf = await workflow();
+
+    // Empty default draft has no Start/End -> publish validation must fail with 422.
+    const invalidPublish = await api<{ code: string }>(`${wf.root}/workflows/${wf.id}/publish`, {
+      token: owner.token,
+      method: 'POST',
+      body: { expectedRevision: 1 },
+    });
+    expect(invalidPublish.status).toBe(422);
+
+    // Save v1 graph and publish as immutable v1.
+    await saveDraft(wf, graph(wf.id, 'v1 {{start.output.message}}'), 1);
+    const publishedV1 = await api<{
+      id: string;
+      versionNumber: number;
+      definitionHash: string;
+      schemaVersion: string;
+    }>(`${wf.root}/workflows/${wf.id}/publish`, {
+      token: owner.token,
+      method: 'POST',
+      body: { expectedRevision: 2 },
+    });
+    expect(publishedV1.status).toBe(201);
+    expect(publishedV1.body).toMatchObject({ versionNumber: 1, schemaVersion: '1.0' });
+
+    // Viewer cannot publish or rollback.
+    const viewerPublish = await api(`${wf.root}/workflows/${wf.id}/publish`, {
+      token: viewer.token,
+      method: 'POST',
+      body: { expectedRevision: 2 },
+    });
+    expect(viewerPublish.status).toBe(403);
+
+    // Edit draft to v2 and publish as v2.
+    await saveDraft(wf, graph(wf.id, 'v2 {{start.output.message}}'), 2);
+    const publishedV2 = await api<{
+      id: string;
+      versionNumber: number;
+      definitionHash: string;
+    }>(`${wf.root}/workflows/${wf.id}/publish`, {
+      token: owner.token,
+      method: 'POST',
+      body: { expectedRevision: 3 },
+    });
+    expect(publishedV2.status).toBe(201);
+    expect(publishedV2.body.versionNumber).toBe(2);
+    expect(publishedV2.body.definitionHash).not.toBe(publishedV1.body.definitionHash);
+
+    // Structural diff v1 -> v2 must report template config change.
+    const diffRes = await api<{
+      diff: {
+        hasChanges: boolean;
+        summary: { nodesModified: number };
+        nodes: { modified: Array<{ nodeId: string; configChanges: Array<{ key: string }> }> };
+      };
+    }>(
+      `${wf.root}/workflows/${wf.id}/versions/diff?from=${publishedV1.body.id}&to=${publishedV2.body.id}`,
+      { token: viewer.token },
+    );
+    expect(diffRes.status).toBe(200);
+    expect(diffRes.body.diff.hasChanges).toBe(true);
+    expect(diffRes.body.diff.summary.nodesModified).toBe(1);
+    expect(diffRes.body.diff.nodes.modified[0]).toMatchObject({
+      nodeId: 'template',
+      configChanges: [expect.objectContaining({ key: 'template' })],
+    });
+
+    // Run bound to immutable v1 while concurrently modifying draft to v3 content.
+    const v1Run = await api<{ runId: string; workflowVersionId: string | null }>(wf.runs, {
+      token: owner.token,
+      method: 'POST',
+      key: randomUUID(),
+      body: {
+        input: { message: 'world' },
+        workflowVersionId: publishedV1.body.id,
+      },
+    });
+    expect(v1Run.status).toBe(202);
+    expect(v1Run.body.workflowVersionId).toBe(publishedV1.body.id);
+
+    // Mutate draft immediately before Worker finishes.
+    await saveDraft(wf, graph(wf.id, 'draft-mutated {{start.output.message}}'), 3);
+
+    const worker = launch();
+    try {
+      const finished = await terminal(wf.root, v1Run.body.runId, 25_000);
+      expect(finished).toMatchObject({
+        status: 'succeeded',
+        result: [
+          { nodeId: 'end-a', value: 'v1 world' },
+          { nodeId: 'end-b', value: 'also reached' },
+        ],
+      });
+    } finally {
+      await stop(worker);
+    }
+
+    // Rollback to v1 with mode=publish creates new version v3 without altering v1 or v2.
+    const rollbackRes = await api<{
+      mode: string;
+      targetVersionNumber: number;
+      draft: { revision: number };
+      publishedVersion: { id: string; versionNumber: number; definitionHash: string } | null;
+    }>(`${wf.root}/workflows/${wf.id}/versions/${publishedV1.body.id}/rollback`, {
+      token: owner.token,
+      method: 'POST',
+      body: { expectedRevision: 4, mode: 'publish' },
+    });
+    expect(rollbackRes.status).toBe(201);
+    expect(rollbackRes.body.targetVersionNumber).toBe(1);
+    expect(rollbackRes.body.draft.revision).toBe(5);
+    expect(rollbackRes.body.publishedVersion).toMatchObject({
+      versionNumber: 3,
+      definitionHash: publishedV1.body.definitionHash,
+    });
+
+    const versionsList = await api<{
+      items: Array<{ versionNumber: number; definitionHash: string }>;
+      total: number;
+    }>(`${wf.root}/workflows/${wf.id}/versions`, { token: viewer.token });
+    expect(versionsList.status).toBe(200);
+    expect(versionsList.body.total).toBe(3);
+    expect(versionsList.body.items.map((item) => item.versionNumber)).toEqual([3, 2, 1]);
+
+    // Unsupported legacy schema version returns explicit SCHEMA_VERSION_UNSUPPORTED.
+    const unsupportedSchema = await api<{ code: string }>(wf.draft, {
+      token: owner.token,
+      method: 'PUT',
+      body: {
+        expectedRevision: 5,
+        definition: { ...graph(wf.id), schemaVersion: '0.5' },
+        layout: createEmptyWorkflowLayout(),
+      },
+    });
+    expect(unsupportedSchema.status).toBe(422);
+    expect(unsupportedSchema.body.code).toBe('SCHEMA_VERSION_UNSUPPORTED');
+
+    // Supported legacy 0.9 schema migrates cleanly to 1.0 on saveDraft.
+    const legacy09 = graph(wf.id, 'migrated {{start.output.message}}');
+    const migratedDraft = await api<{ revision: number; schemaVersion: string }>(wf.draft, {
+      token: owner.token,
+      method: 'PUT',
+      body: {
+        expectedRevision: 5,
+        definition: {
+          schemaVersion: '0.9',
+          workflowId: wf.id,
+          inputs: legacy09.inputs,
+          nodes: legacy09.nodes.map((node) => ({
+            id: node.id,
+            type: node.type,
+            config: node.config,
+          })),
+          edges: legacy09.edges,
+        },
+        layout: createEmptyWorkflowLayout(),
+      },
+    });
+    expect(migratedDraft.status).toBe(200);
+    expect(migratedDraft.body).toMatchObject({ revision: 6, schemaVersion: '1.0' });
+  }, 45_000);
+});

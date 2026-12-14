@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import type { WorkflowRunStatus } from '@agentflow/shared-types';
+import { listWorkflowVersions } from '@/api/content';
+import type { WorkflowVersionSummary } from '@/api/content';
 import { newRunState } from './run-state';
 import { createWorkflowRun, runHistory, runRequestError, subscribeRun } from './run-stream';
 import type { ConnectionStatus, RunSummary } from './run-stream';
@@ -13,9 +15,13 @@ const props = defineProps<{
   draftRevision: number;
   dirty: boolean;
   canRun: boolean;
+  versionsSignal?: number;
 }>();
 const emit = defineEmits<{ select: [string]; overlay: [RunOverlay | null] }>();
 const history = shallowRef<RunSummary[]>([]);
+const versions = shallowRef<WorkflowVersionSummary[]>([]);
+const selectedVersionId = ref('');
+const isDraftTarget = computed(() => selectedVersionId.value === '');
 const historyStatus = ref<'loading' | 'ready' | 'error'>('loading');
 const historyReload = ref(0);
 const retry = ref(0);
@@ -71,8 +77,24 @@ watch(
   { immediate: true },
 );
 
+watch(
+  () => [props.workspaceId, props.workflowId, props.versionsSignal ?? 0] as const,
+  async ([workspaceId, workflowId]) => {
+    try {
+      const page = await listWorkflowVersions(workspaceId, workflowId, 1, 50);
+      versions.value = page.items;
+      if (selectedVersionId.value && !page.items.some((v) => v.id === selectedVersionId.value)) {
+        selectedVersionId.value = '';
+      }
+    } catch {
+      versions.value = [];
+    }
+  },
+  { immediate: true },
+);
+
 async function startRun() {
-  if (!props.canRun || props.dirty || creatingRun.value) return;
+  if (!props.canRun || (isDraftTarget.value && props.dirty) || creatingRun.value) return;
   runError.value = '';
   let input: unknown;
   try {
@@ -83,13 +105,22 @@ async function startRun() {
   }
   creatingRun.value = true;
   try {
-    const created = await createWorkflowRun(
-      props.workspaceId,
-      props.workflowId,
-      input,
-      props.draftRevision,
-      crypto.randomUUID(),
-    );
+    const created = selectedVersionId.value
+      ? await createWorkflowRun(
+          props.workspaceId,
+          props.workflowId,
+          input,
+          props.draftRevision,
+          crypto.randomUUID(),
+          selectedVersionId.value,
+        )
+      : await createWorkflowRun(
+          props.workspaceId,
+          props.workflowId,
+          input,
+          props.draftRevision,
+          crypto.randomUUID(),
+        );
     if (created.workspaceId !== props.workspaceId || created.workflowId !== props.workflowId) {
       throw new Error('服务器返回的运行范围与当前工作流不一致。');
     }
@@ -183,6 +214,15 @@ watch(
     <p v-else-if="historyStatus === 'error'" role="alert">运行历史加载失败：{{ historyError }}</p>
     <p v-else-if="!history.length">此工作流暂无运行记录。</p>
     <form v-if="canRun" class="run-monitor__create" @submit.prevent="startRun">
+      <div class="run-monitor__controls">
+        <label for="run-monitor-target">运行目标</label>
+        <select id="run-monitor-target" v-model="selectedVersionId" :disabled="creatingRun">
+          <option value="">当前草稿（修订 {{ draftRevision }}）</option>
+          <option v-for="ver in versions" :key="ver.id" :value="ver.id">
+            不可变发布版本 v{{ ver.versionNumber }}（{{ ver.definitionHash.slice(0, 8) }}）
+          </option>
+        </select>
+      </div>
       <label for="run-monitor-input">运行输入（JSON）</label>
       <textarea
         id="run-monitor-input"
@@ -194,16 +234,21 @@ watch(
         aria-describedby="run-monitor-input-help"
       />
       <p id="run-monitor-input-help" class="run-monitor__hint">
-        运行使用服务器上已保存的草稿修订 {{ draftRevision }}。有未保存编辑时，请先保存后再启动。
+        <template v-if="isDraftTarget">
+          运行使用服务器上已保存的草稿修订 {{ draftRevision }}。有未保存编辑时，请先保存后再启动。
+        </template>
+        <template v-else>
+          运行将严格绑定所选不可变发布版本快照，当前草稿修改不会影响本次运行结果。
+        </template>
       </p>
-      <p v-if="dirty" class="run-monitor__hint" role="status">
-        当前画布有未保存修改，保存完成后才能运行。
+      <p v-if="isDraftTarget && dirty" class="run-monitor__hint" role="status">
+        当前画布有未保存修改，保存完成后才能运行草稿（或直接切换至已发布版本运行）。
       </p>
       <p v-if="runError" class="run-monitor__error" role="alert">{{ runError }}</p>
       <button
         class="editor-button"
         type="submit"
-        :disabled="dirty || creatingRun"
+        :disabled="(isDraftTarget && dirty) || creatingRun"
         aria-label="运行工作流"
       >
         {{ creatingRun ? '正在创建运行…' : '运行工作流' }}

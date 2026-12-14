@@ -39,13 +39,16 @@ export function createWorkflowRun(
   input: unknown,
   draftRevision: number,
   idempotencyKey: string,
+  workflowVersionId?: string,
 ) {
   return apiRequest<RunSummary>(
     `/workspaces/${encodeURIComponent(workspaceId)}/workflows/${encodeURIComponent(workflowId)}/runs`,
     {
       method: 'POST',
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ input, draftRevision }),
+      body: JSON.stringify(
+        workflowVersionId ? { input, workflowVersionId } : { input, draftRevision },
+      ),
     },
   );
 }

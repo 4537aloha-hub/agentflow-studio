@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import { getWorkflow, getWorkflowDraft, saveWorkflowDraft } from '@/api/content';
+import { getWorkflow, getWorkflowDraft, publishWorkflow, saveWorkflowDraft } from '@/api/content';
 import type { WorkflowDraftRecord, WorkflowRecord } from '@/api/content';
 import { listDatasets } from '@/api/datasets';
 import { ApiError } from '@/api/http';
@@ -259,6 +259,10 @@ const modelProfileOptions = computed(() => {
   return [...options];
 });
 const datasetOptions = ref<Array<{ id: string; name: string; documentCount: number }>>([]);
+const publishingVersion = ref(false);
+const publishNotice = ref('');
+const publishError = ref('');
+const publishedVersionSignal = ref(0);
 const selectionCount = computed(
   () => selectedNodes.value.length + edges.value.filter((edge) => edge.selected).length,
 );
@@ -1158,6 +1162,37 @@ onBeforeRouteUpdate((to, from) => {
   return true;
 });
 
+async function publishCurrentDraft(): Promise<void> {
+  if (
+    !activeScope ||
+    !draft.value ||
+    !canEditCanvas.value ||
+    isDirty.value ||
+    publishingVersion.value
+  )
+    return;
+  publishingVersion.value = true;
+  publishNotice.value = '';
+  publishError.value = '';
+  try {
+    const version = await publishWorkflow(
+      activeScope.workspaceId,
+      activeScope.workflowId,
+      draft.value.revision,
+    );
+    if (workflow.value) {
+      workflow.value = { ...workflow.value, status: 'published' };
+    }
+    publishedVersionSignal.value += 1;
+    publishNotice.value = `已发布不可变版本 v${version.versionNumber}（Hash ${version.definitionHash.slice(0, 10)}）。`;
+  } catch (cause) {
+    publishError.value =
+      cause instanceof ApiError ? cause.message : '发布版本失败，请先检查工作流配置。';
+  } finally {
+    publishingVersion.value = false;
+  }
+}
+
 onMounted(() => {
   window.addEventListener('beforeunload', beforeUnload);
   window.addEventListener('resize', handleResize);
@@ -1193,6 +1228,7 @@ onUnmounted(() => {
       :can-redo="canRedo"
       :save-status="saveStatus"
       :recovery-pending="pendingRecovery !== null"
+      :publishing="publishingVersion"
       @back="router.push({ name: 'workflows' })"
       @zoom-in="canvas?.zoomIn()"
       @zoom-out="canvas?.zoomOut()"
@@ -1204,7 +1240,14 @@ onUnmounted(() => {
       @undo="undoEdit"
       @redo="redoEdit"
       @save-now="saveImmediately"
+      @publish="publishCurrentDraft"
+      @open-versions="router.push({ name: 'workflow-versions', params: { workflowId } })"
     />
+
+    <p v-if="publishNotice" class="editor-save-feedback" role="status">{{ publishNotice }}</p>
+    <p v-if="publishError" class="editor-save-feedback editor-save-feedback--error" role="alert">
+      {{ publishError }}
+    </p>
 
     <div
       v-if="workflow && draft && !loading && !error && auth.user && workspace.currentWorkspaceId"
@@ -1227,6 +1270,7 @@ onUnmounted(() => {
         :draft-revision="draft.revision"
         :dirty="isDirty"
         :can-run="canEditRole && !isMobile"
+        :versions-signal="publishedVersionSignal"
         @select="selectRun"
         @overlay="runOverlay = $event"
       />

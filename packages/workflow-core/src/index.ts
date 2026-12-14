@@ -2,6 +2,7 @@ import type { WorkflowDefinition } from '@agentflow/workflow-schema';
 
 export * from './variables.js';
 export * from './graph.js';
+export * from './diff.js';
 export * from './engine/types.js';
 export { compileWorkflow } from './engine/compiler.js';
 export { executeWorkflow } from './engine/runtime.js';

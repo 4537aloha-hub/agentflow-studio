@@ -16,6 +16,7 @@ defineProps<{
   canRedo: boolean;
   saveStatus: DraftSaveStatus;
   recoveryPending: boolean;
+  publishing?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -30,6 +31,8 @@ const emit = defineEmits<{
   undo: [];
   redo: [];
   saveNow: [];
+  publish: [];
+  openVersions: [];
 }>();
 
 function saveLabel(status: DraftSaveStatus, dirty: boolean): string {
@@ -154,6 +157,23 @@ function saveLabel(status: DraftSaveStatus, dirty: boolean): string {
         @click="emit('saveNow')"
       >
         立即保存
+      </button>
+      <button
+        class="editor-button editor-button--secondary"
+        type="button"
+        @click="emit('openVersions')"
+      >
+        版本历史
+      </button>
+      <button
+        v-if="canEdit"
+        class="editor-button editor-button--save"
+        type="button"
+        :disabled="recoveryPending || isDirty || saveStatus === 'saving' || publishing"
+        :title="isDirty ? '请先保存当前草稿后再发布版本' : '基于当前已保存草稿创建不可变发布版本'"
+        @click="emit('publish')"
+      >
+        {{ publishing ? '发布中…' : '发布版本' }}
       </button>
       <span v-if="!canEdit" class="editor-readonly-state">只读</span>
     </div>
