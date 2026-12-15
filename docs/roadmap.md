@@ -1,6 +1,6 @@
 # AgentFlow Studio 路线图
 
-> 依据《AgentFlow_Studio_Codex_32_Stages.md》冻结的 32 阶段计划。状态更新：M0–M6 与 7A 均已人工验收通过；阶段 7B（自动化测试与质量门禁）已实施完成，待人工验收。
+> 依据《AgentFlow_Studio_Codex_32_Stages.md》冻结的 32 阶段计划。状态更新：M0–M6、7A 与 7B 均已人工验收通过；等待用户指令进入阶段 7C（安全审计与稳定性加固）。
 
 ## 优先级
 
@@ -42,7 +42,7 @@
 | M6 发布   | 6C    | 运行指标、成本/usage、分析 UI                             | **人工验收通过**（用户于 2026-12-14 确认）；真实库聚合统计、ECharts 4 图可视化、三态区分（暂无数据/数据延迟/真实零值）、未知单价“成本不可计算”、Trace 关联脱敏错误日志与真库/浏览器验收通过；见 docs/progress/6C.md                 |
 | M6 发布   | 6D P2 | 可选 MCP 目录、连接、审计和审批                           | **人工验收通过**（用户于 2026-12-15 确认）；真实 JSON-RPC 2.0 MCP Server 集成、网络白名单/SSRF 防护、AES-256-GCM 凭据加密、参数 Schema 校验、高风险人工审批拦截、失败受控重试、输出上限与真实浏览器验收通过；见 docs/progress/6D.md |
 | M7 交付   | 7A    | 100 节点/150 边、1000 事件性能基准与优化                  | **人工验收通过**（用户发出阶段 7B 启动指令确认）；固定 100 节点/150 边 + 1000 SSE 事件 + 5000 行（846 KB）长日志真实 Chrome/153 前后实测与优化完成，原始证据见 docs/testing/perf-7a/ 与 docs/progress/7A.md                         |
-| M7 交付   | 7B    | 单元、集成、E2E 和 CI 门禁                                | **实施完成，待人工验收**：454 项单元测试（含权限守卫矩阵）+ 60 项隔离真库/Redis 集成测试 + 8 步真实全栈 Chrome E2E 全部实测通过，配置 GitHub Actions CI（quality/unit/integration/e2e）；见 docs/progress/7B.md                     |
+| M7 交付   | 7B    | 单元、集成、E2E 和 CI 门禁                                | **人工验收通过**（用户于 2026-12-15 确认）；454 项单元测试（含权限守卫矩阵）+ 60 项隔离真库/Redis 集成测试 + 8 步真实全栈 Chrome E2E 全部实测通过，配置 GitHub Actions CI（quality/unit/integration/e2e）；见 docs/progress/7B.md   |
 | M7 交付   | 7C    | 安全审计、威胁模型、依赖漏洞处理                          | IDOR 负向测试；敏感路径有证据和处置                                                                                                                                                                                                 |
 | M7 交付   | 7D    | Compose、README、演示、交付/面试/简历材料                 | 干净环境复现编辑→运行→SSE→调试→发布                                                                                                                                                                                                 |
 
