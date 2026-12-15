@@ -14,10 +14,25 @@ export async function createApiApplication(
   app.setGlobalPrefix('api');
   const expressApp = app.getHttpAdapter().getInstance() as { disable?: (key: string) => void };
   expressApp.disable?.('x-powered-by');
-  app.use((_req: Request, res: Response, next: NextFunction) => {
+  app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    );
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    if (environment.nodeEnv === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    if (
+      (req.headers.authorization || req.headers.cookie || req.headers['x-api-key']) &&
+      !res.getHeader('Cache-Control')
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
     next();
   });
   app.use(cookieParser());
