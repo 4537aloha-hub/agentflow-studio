@@ -55,11 +55,44 @@
 
 采用 **pnpm workspace 模块化单仓库**，运行时由 **Web 前端**、**NestJS API** 与 **独立 Node Worker** 三个进程组成，核心契约与纯逻辑通过共享包复用：
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/architecture-light.svg" />
-  <img alt="AgentFlow Studio 系统架构" src="docs/images/architecture-light.svg" />
-</picture>
+```mermaid
+flowchart TB
+  subgraph Client["客户端层"]
+    Web["apps/web<br/>Vue 3 · Vue Flow · Pinia<br/>可视化编排画布 · 运行调试 · 发布 WebApp"]
+  end
+
+  subgraph Service["应用与编排服务层"]
+    API["apps/api<br/>NestJS 模块化单体<br/>认证 RBAC · 契约校验 · 快照生成 · SSE 推送"]
+    Redis["Redis + BullMQ<br/>任务队列 · 租约重试 · 实时事件通知"]
+    Worker["apps/worker<br/>独立 Node Worker<br/>DAG 执行器 · HITL 审批 · 文档索引"]
+  end
+
+  subgraph External["外部模型与工具层"]
+    LLM["LLM & Tools<br/>OpenAI · DeepSeek · MCP · 受控 HTTP"]
+  end
+
+  subgraph Persistence["数据与持久化层"]
+    PG[("PostgreSQL + pgvector<br/>不可变快照 · RunEvent 事件流 · RAG 向量检索")]
+  end
+
+  subgraph Shared["pnpm workspace 共享包层"]
+    Packages["packages/*<br/>workflow-schema · node-contracts · workflow-core · event-protocol · stream-client<br/>database · document-indexing · run-queue · shared-types"]
+  end
+
+  Web -- "HTTP / SSE" --> API
+  API -- "投递 Run 任务" --> Redis
+  Redis -- "消费任务" --> Worker
+  Worker -- "受控调用" --> LLM
+  API -- "快照 & 事件" --> PG
+  Worker <-- "读写状态 & 向量检索" --> PG
+  Service -. "共享契约与核心逻辑" .-> Packages
+
+  style Client fill:transparent,stroke:#94A3B8,stroke-dasharray:4 4
+  style Service fill:transparent,stroke:#94A3B8,stroke-dasharray:4 4
+  style External fill:transparent,stroke:#94A3B8,stroke-dasharray:4 4
+  style Persistence fill:transparent,stroke:#94A3B8,stroke-dasharray:4 4
+  style Shared fill:transparent,stroke:#94A3B8,stroke-dasharray:4 4
+```
 
 ### 目录结构
 
