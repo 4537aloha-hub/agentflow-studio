@@ -46,40 +46,40 @@ onBeforeUnmount(() => {
       >
         <div class="tactile-confirm-wrap torn-panel-wrap">
           <div class="tactile-confirm-card torn-panel">
-          <div class="tactile-confirm-head">
-            <GeometricBadge :icon="badgeIcon" :tone="badgeTone" size="md" />
-            <h2 id="tactile-confirm-title" class="tactile-confirm-title">
-              {{ state.title }}
-            </h2>
-          </div>
+            <div class="tactile-confirm-head">
+              <GeometricBadge :icon="badgeIcon" :tone="badgeTone" size="md" />
+              <h2 id="tactile-confirm-title" class="tactile-confirm-title">
+                {{ state.title }}
+              </h2>
+            </div>
 
-          <p id="tactile-confirm-message" class="tactile-confirm-message">
-            {{ state.message }}
-          </p>
+            <p id="tactile-confirm-message" class="tactile-confirm-message">
+              {{ state.message }}
+            </p>
 
-          <div class="tactile-confirm-actions">
-            <button
-              type="button"
-              class="tactile-confirm-cancel"
-              :disabled="state.confirming"
-              @click="resolveConfirm(false)"
-            >
-              {{ state.cancelText }}
-            </button>
-            <button
-              type="button"
-              class="tactile-confirm-ok"
-              :disabled="state.confirming"
-              :class="{
-                'tactile-confirm-ok--danger': state.type === 'danger',
-              }"
-              @click="executeConfirm"
-            >
-              <span v-if="state.confirming" class="tactile-confirm-spinner" aria-hidden="true" />
-              {{ state.confirming ? '处理中…' : state.confirmText }}
-            </button>
+            <div class="tactile-confirm-actions">
+              <button
+                type="button"
+                class="tactile-confirm-cancel"
+                :disabled="state.confirming"
+                @click="resolveConfirm(false)"
+              >
+                {{ state.cancelText }}
+              </button>
+              <button
+                type="button"
+                class="tactile-confirm-ok"
+                :disabled="state.confirming"
+                :class="{
+                  'tactile-confirm-ok--danger': state.type === 'danger',
+                }"
+                @click="executeConfirm"
+              >
+                <span v-if="state.confirming" class="tactile-confirm-spinner" aria-hidden="true" />
+                {{ state.confirming ? '处理中…' : state.confirmText }}
+              </button>
+            </div>
           </div>
-        </div>
         </div>
       </div>
     </Transition>

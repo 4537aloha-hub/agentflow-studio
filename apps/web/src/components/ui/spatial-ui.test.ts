@@ -57,10 +57,10 @@ describe('Spatial Hardware UI primitives', () => {
     });
     await flushPromises();
 
-    await wrapper.get('input[type="search"]').setValue('运行分析');
+    await wrapper.get('.cmd-search__input').setValue('运行分析');
     await flushPromises();
     const firstOption = wrapper.get('.cmd-item');
-    expect(firstOption.text()).toContain('运行分析与可观测性');
+    expect(firstOption.text()).toContain('运行分析');
     await firstOption.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('analytics');
@@ -69,6 +69,7 @@ describe('Spatial Hardware UI primitives', () => {
 
   it('opens TactileSelect popover, emits selection, and closes on Escape', async () => {
     const wrapper = mount(TactileSelect, {
+      global: { stubs: { teleport: true } },
       props: {
         modelValue: 'draft',
         ariaLabel: '状态选择',

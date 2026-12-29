@@ -1036,7 +1036,9 @@ function handleOpenDetail(item: WorkflowRecord) {
           <div class="studio-card__top">
             <span
               class="studio-type-badge"
-              :class="isAgentWorkflow(item) ? 'studio-type-badge--agent' : 'studio-type-badge--flow'"
+              :class="
+                isAgentWorkflow(item) ? 'studio-type-badge--agent' : 'studio-type-badge--flow'
+              "
             >
               <AppIcon :name="isAgentWorkflow(item) ? 'agent' : 'canvas'" :size="13" />
               <span>{{ isAgentWorkflow(item) ? '对话型 Agent' : '自动化工作流' }}</span>
@@ -1047,85 +1049,81 @@ function handleOpenDetail(item: WorkflowRecord) {
             </span>
           </div>
 
-        <!-- 中部：名称 + 简短描述 + 规整降噪标签 -->
-        <div class="studio-card__body">
-          <strong class="studio-card__title">{{ item.name }}</strong>
-          <p class="studio-card__desc" :class="{ 'is-empty': !item.description }">
-            {{ item.description || '暂无简介' }}
-          </p>
+          <!-- 中部：名称 + 简短描述 + 规整降噪标签 -->
+          <div class="studio-card__body">
+            <strong class="studio-card__title">{{ item.name }}</strong>
+            <p class="studio-card__desc" :class="{ 'is-empty': !item.description }">
+              {{ item.description || '暂无简介' }}
+            </p>
 
-          <div class="studio-resources">
-            <template v-if="extractMountedResources(item).length">
-              <span
-                v-for="chip in extractMountedResources(item).slice(0, 3)"
-                :key="`${chip.kind}-${chip.label}`"
-                class="resource-chip"
-                :class="`resource-chip--${chip.kind}`"
-              >
-                <svg
-                  v-if="chip.kind === 'model'"
-                  width="12"
-                  height="12"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
+            <div class="studio-resources">
+              <template v-if="extractMountedResources(item).length">
+                <span
+                  v-for="chip in extractMountedResources(item).slice(0, 3)"
+                  :key="`${chip.kind}-${chip.label}`"
+                  class="resource-chip"
+                  :class="`resource-chip--${chip.kind}`"
                 >
-                  <path d="M10 3.5L16.5 7L10 10.5L3.5 7L10 3.5Z" />
-                  <path d="M3.5 10.8L10 14.3L16.5 10.8" />
-                  <path d="M3.5 14.2L10 17.7L16.5 14.2" />
-                </svg>
-                <AppIcon v-else :name="chip.icon" :size="11" />
-                <span>{{ chip.label }}</span>
-              </span>
-              <span
-                v-if="extractMountedResources(item).length > 3"
-                class="resource-chip resource-chip--more"
-                :title="
-                  extractMountedResources(item)
-                    .map((c) => c.label)
-                    .join(' · ')
-                "
-              >
-                +{{ extractMountedResources(item).length - 3 }}
-              </span>
-            </template>
-            <span v-else class="resource-chip resource-chip--empty">未挂载模型或工具</span>
-          </div>
-        </div>
-
-        <!-- 底部：最近运行健康度 + 轻量进入画布 + 更多菜单 -->
-        <div class="studio-card__footer" @click.stop>
-          <div class="studio-run-health" :data-state="runHealthText(item.id).state">
-            <span class="studio-run-health__dot" aria-hidden="true" />
-            <span class="mono">{{ runHealthText(item.id).label }}</span>
-          </div>
-          <div class="studio-card__actions">
-            <button
-              type="button"
-              class="studio-enter-btn"
-              @click.stop="openEditor(item.id)"
-            >
-              <span>进入画布</span>
-            </button>
-            <div v-if="canWrite" class="studio-more-wrap">
-              <button
-                type="button"
-                class="studio-more-btn"
-                title="更多操作"
-                aria-label="更多操作"
-                :aria-expanded="openMenuId === item.id"
-                :class="{ 'studio-more-btn--active': openMenuId === item.id }"
-                @click.stop="toggleCardMenu(item.id, $event)"
-              >
-                <AppIcon name="more-horizontal" :size="16" />
-              </button>
+                  <svg
+                    v-if="chip.kind === 'model'"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 3.5L16.5 7L10 10.5L3.5 7L10 3.5Z" />
+                    <path d="M3.5 10.8L10 14.3L16.5 10.8" />
+                    <path d="M3.5 14.2L10 17.7L16.5 14.2" />
+                  </svg>
+                  <AppIcon v-else :name="chip.icon" :size="11" />
+                  <span>{{ chip.label }}</span>
+                </span>
+                <span
+                  v-if="extractMountedResources(item).length > 3"
+                  class="resource-chip resource-chip--more"
+                  :title="
+                    extractMountedResources(item)
+                      .map((c) => c.label)
+                      .join(' · ')
+                  "
+                >
+                  +{{ extractMountedResources(item).length - 3 }}
+                </span>
+              </template>
+              <span v-else class="resource-chip resource-chip--empty">未挂载模型或工具</span>
             </div>
           </div>
-        </div>
+
+          <!-- 底部：最近运行健康度 + 轻量进入画布 + 更多菜单 -->
+          <div class="studio-card__footer" @click.stop>
+            <div class="studio-run-health" :data-state="runHealthText(item.id).state">
+              <span class="studio-run-health__dot" aria-hidden="true" />
+              <span class="mono">{{ runHealthText(item.id).label }}</span>
+            </div>
+            <div class="studio-card__actions">
+              <button type="button" class="studio-enter-btn" @click.stop="openEditor(item.id)">
+                <span>进入画布</span>
+              </button>
+              <div v-if="canWrite" class="studio-more-wrap">
+                <button
+                  type="button"
+                  class="studio-more-btn"
+                  title="更多操作"
+                  aria-label="更多操作"
+                  :aria-expanded="openMenuId === item.id"
+                  :class="{ 'studio-more-btn--active': openMenuId === item.id }"
+                  @click.stop="toggleCardMenu(item.id, $event)"
+                >
+                  <AppIcon name="more-horizontal" :size="16" />
+                </button>
+              </div>
+            </div>
+          </div>
         </article>
       </div>
     </div>

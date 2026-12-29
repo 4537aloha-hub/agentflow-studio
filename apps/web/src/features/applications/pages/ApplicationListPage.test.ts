@@ -47,7 +47,9 @@ async function mountPage() {
   });
   await router.push('/applications');
   await router.isReady();
-  const wrapper = mount(ApplicationListPage, { global: { plugins: [pinia, router] } });
+  const wrapper = mount(ApplicationListPage, {
+    global: { plugins: [pinia, router], stubs: { teleport: true } },
+  });
   await new Promise((resolve) => window.setTimeout(resolve, 2));
   await flushPromises();
   return wrapper;

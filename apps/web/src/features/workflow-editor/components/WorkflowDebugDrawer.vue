@@ -683,7 +683,10 @@ onUnmounted(() => {
               aria-label="输入调试消息"
               @keydown="handleKeydown"
             />
-            <span class="debug-send-wrap" :class="{ 'debug-send-wrap--active': !busy && Boolean(promptText.trim()) }">
+            <span
+              class="debug-send-wrap"
+              :class="{ 'debug-send-wrap--active': !busy && Boolean(promptText.trim()) }"
+            >
               <button
                 type="button"
                 class="debug-send-btn torn-btn"

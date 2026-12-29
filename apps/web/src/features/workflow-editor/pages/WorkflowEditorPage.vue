@@ -2247,10 +2247,7 @@ onUnmounted(() => {
             窄屏下画布为只读查看模式。请在桌面端完成节点编辑。
           </div>
           <div v-if="pendingRecovery" class="editor-floating-banner-wrap">
-            <section
-              class="editor-floating-banner editor-floating-banner--recovery"
-              role="alert"
-            >
+            <section class="editor-floating-banner editor-floating-banner--recovery" role="alert">
               <span class="editor-floating-banner__dot" aria-hidden="true" />
               <span class="editor-floating-banner__text">发现未同步的本地草稿</span>
               <span v-if="recoveryError" class="editor-save-feedback__message">{{

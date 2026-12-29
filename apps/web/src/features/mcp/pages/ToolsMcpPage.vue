@@ -3,8 +3,6 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import type {
   BuiltinToolDescriptor,
   JsonSchema,
-  JsonValue,
-  McpCallStatus,
   McpServerRecord,
   McpToolCallAuditRecord,
   McpToolRecord,
@@ -20,13 +18,9 @@ import GeometricBadge from '@/components/ui/GeometricBadge.vue';
 import {
   approveMcpCall,
   createMcpServer,
-  deleteMcpServer,
   getMcpOverview,
-  invokeMcpTool,
   rejectMcpCall,
-  retryMcpCall,
   syncMcpServerTools,
-  updateMcpToolPolicy,
 } from '@/api/mcp';
 import { ApiError } from '@/api/http';
 import { useWorkspaceStore } from '@/stores/workspaces';
@@ -64,8 +58,6 @@ const serverMaxOutputBytes = ref(32_768);
 const savingServer = ref(false);
 const syncingServerId = ref('');
 const approvalDrawerOpen = ref(false);
-const deletingServerId = ref('');
-const managingServerId = ref<string | null>(null);
 
 // Structured parameter modal state (replaces raw JSON Schema preview)
 const paramModalData = shallowRef<{
@@ -74,40 +66,16 @@ const paramModalData = shallowRef<{
   fields: ParamFieldRow[];
 } | null>(null);
 
-// Tool invoke drawer/panel state
-const activeTool = shallowRef<McpToolRecord | null>(null);
-const invokeJsonText = ref('{}');
-const invoking = ref(false);
 const busyCallId = ref('');
-
-// Collapsible audit log bar (collapsed by default)
-const auditExpanded = ref(false);
-const activityFilter = ref<'all' | 'pending'>('all');
 
 const pendingApprovalCalls = computed(() =>
   (overview.value?.recentCalls ?? []).filter((call) => call.status === 'pending_approval'),
 );
 
-const filteredTimelineCalls = computed(() => {
-  const list = overview.value?.recentCalls ?? [];
-  return activityFilter.value === 'pending'
-    ? list.filter((call) => call.status === 'pending_approval')
-    : list;
-});
-
 const riskLabels: Record<McpToolRiskLevel, string> = {
   low: '低风险',
   medium: '中风险',
   high: '高风险',
-};
-
-const callStatusLabels: Record<McpCallStatus, string> = {
-  pending_approval: '待人工审批',
-  approved: '已批准',
-  rejected: '已拒绝',
-  succeeded: '成功',
-  failed: '失败',
-  blocked: '已拦截',
 };
 
 function builtinTitle(tool: BuiltinToolDescriptor): string {
@@ -150,10 +118,6 @@ function openBuiltinParams(tool: BuiltinToolDescriptor) {
 
 function toolsForServer(serverId: string): McpToolRecord[] {
   return (overview.value?.tools ?? []).filter((t) => t.serverId === serverId);
-}
-
-function toggleManageServer(serverId: string) {
-  managingServerId.value = managingServerId.value === serverId ? null : serverId;
 }
 
 function formatError(cause: unknown, fallback: string): string {
@@ -205,9 +169,7 @@ watch(
   () => workspaceId.value,
   () => {
     showServerForm.value = false;
-    activeTool.value = null;
     paramModalData.value = null;
-    managingServerId.value = null;
     actionBanner.value = '';
     actionError.value = '';
     void loadOverview();
@@ -272,87 +234,6 @@ async function handleSyncServer(server: McpServerRecord) {
   }
 }
 
-async function handleDeleteServer(server: McpServerRecord) {
-  const id = workspaceId.value;
-  if (!id || !canWrite.value || deletingServerId.value) return;
-  deletingServerId.value = server.id;
-  actionError.value = '';
-  actionBanner.value = '';
-  try {
-    await deleteMcpServer(id, server.id);
-    if (activeTool.value?.serverId === server.id) activeTool.value = null;
-    managingServerId.value = null;
-    actionBanner.value = `MCP Server「${server.name}」已删除。`;
-    await loadOverview();
-  } catch (cause) {
-    actionError.value = formatError(cause, '删除 MCP Server 失败。');
-  } finally {
-    deletingServerId.value = '';
-  }
-}
-
-async function toggleToolApproval(tool: McpToolRecord) {
-  const id = workspaceId.value;
-  if (!id || !canWrite.value) return;
-  actionError.value = '';
-  try {
-    await updateMcpToolPolicy(id, tool.id, { requireApproval: !tool.requireApproval });
-    await loadOverview();
-  } catch (cause) {
-    actionError.value = formatError(cause, '更新工具审批策略失败。');
-  }
-}
-
-function selectToolForInvoke(tool: McpToolRecord) {
-  if (activeTool.value?.id === tool.id) {
-    activeTool.value = null;
-    return;
-  }
-  activeTool.value = tool;
-  const propsObj = tool.inputSchema.properties ?? {};
-  const template: Record<string, unknown> = {};
-  for (const [key, prop] of Object.entries(propsObj)) {
-    if (prop.type === 'number' || prop.type === 'integer') template[key] = 0;
-    else if (prop.type === 'boolean') template[key] = false;
-    else if (prop.type === 'array') template[key] = [];
-    else if (prop.type === 'object') template[key] = {};
-    else template[key] = '';
-  }
-  invokeJsonText.value = JSON.stringify(template, null, 2);
-  actionError.value = '';
-}
-
-async function submitInvoke() {
-  const id = workspaceId.value;
-  const tool = activeTool.value;
-  if (!id || !tool || !canWrite.value || invoking.value) return;
-  actionError.value = '';
-  actionBanner.value = '';
-  let parsed: JsonValue;
-  try {
-    parsed = JSON.parse(invokeJsonText.value) as JsonValue;
-  } catch {
-    actionError.value = '调用参数必须是合法的 JSON 对象。';
-    return;
-  }
-  invoking.value = true;
-  try {
-    const audit = await invokeMcpTool(id, tool.id, parsed);
-    if (audit.status === 'pending_approval') {
-      actionBanner.value = `高风险工具「${tool.toolName}」已拦截并进入人工审批队列。`;
-    } else if (audit.status === 'succeeded') {
-      actionBanner.value = `工具「${tool.toolName}」执行成功（${audit.durationMs ?? 0} ms）。`;
-    } else {
-      actionError.value = `工具「${tool.toolName}」调用失败：${audit.safeErrorMessage ?? audit.errorCode ?? '未知错误'}。`;
-    }
-    await loadOverview();
-  } catch (cause) {
-    actionError.value = formatError(cause, '调用 MCP 工具失败。');
-  } finally {
-    invoking.value = false;
-  }
-}
-
 async function handleApproveCall(call: McpToolCallAuditRecord) {
   const id = workspaceId.value;
   if (!id || !canWrite.value || busyCallId.value) return;
@@ -385,27 +266,6 @@ async function handleRejectCall(call: McpToolCallAuditRecord) {
     await loadOverview();
   } catch (cause) {
     actionError.value = formatError(cause, '拒绝审批失败。');
-  } finally {
-    busyCallId.value = '';
-  }
-}
-
-async function handleRetryCall(call: McpToolCallAuditRecord) {
-  const id = workspaceId.value;
-  if (!id || !canWrite.value || busyCallId.value) return;
-  busyCallId.value = call.id;
-  actionError.value = '';
-  actionBanner.value = '';
-  try {
-    const updated = await retryMcpCall(id, call.id);
-    if (updated.status === 'succeeded') {
-      actionBanner.value = `工具「${call.toolName}」重试成功（${updated.durationMs ?? 0} ms）。`;
-    } else {
-      actionError.value = `重试仍失败：${updated.safeErrorMessage ?? updated.errorCode ?? '未知错误'}。`;
-    }
-    await loadOverview();
-  } catch (cause) {
-    actionError.value = formatError(cause, '重试 MCP 调用失败。');
   } finally {
     busyCallId.value = '';
   }

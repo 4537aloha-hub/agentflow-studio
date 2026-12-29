@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpWorkspaceOverview } from '@agentflow/shared-types';
 import ToolsMcpPage from './ToolsMcpPage.vue';
-import { approveMcpCall, getMcpOverview, retryMcpCall } from '@/api/mcp';
+import { approveMcpCall, getMcpOverview } from '@/api/mcp';
 import { useWorkspaceStore } from '@/stores/workspaces';
 
 vi.mock('@/api/mcp', () => ({
@@ -140,17 +140,11 @@ describe('ToolsMcpPage', () => {
     vi.mocked(getMcpOverview).mockResolvedValue(sampleOverview);
   });
 
-  it('allows owner to approve pending high-risk calls and retry failed calls', async () => {
+  it('allows owner to approve pending high-risk calls', async () => {
     vi.mocked(approveMcpCall).mockResolvedValue({
       ...sampleOverview.recentCalls[0]!,
       status: 'succeeded',
       durationMs: 30,
-    });
-    vi.mocked(retryMcpCall).mockResolvedValue({
-      ...sampleOverview.recentCalls[1]!,
-      status: 'succeeded',
-      retryCount: 1,
-      durationMs: 22,
     });
 
     const wrapper = mountPage('owner');
@@ -165,12 +159,6 @@ describe('ToolsMcpPage', () => {
     await approveBtn!.trigger('click');
     await flushPromises();
     expect(approveMcpCall).toHaveBeenCalledWith('ws-a', 'call-pending');
-
-    const retryBtn = wrapper.findAll('button').find((b) => b.text().trim() === '重试');
-    expect(retryBtn).toBeDefined();
-    await retryBtn!.trigger('click');
-    await flushPromises();
-    expect(retryMcpCall).toHaveBeenCalledWith('ws-a', 'call-failed');
     wrapper.unmount();
   });
 

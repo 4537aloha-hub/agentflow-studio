@@ -152,16 +152,8 @@ onUnmounted(clearTimers);
           }"
           :style="nodeThemeVars(node.kind)"
         >
-          <span
-            v-if="idx > 0"
-            class="track-node__port track-node__port--in"
-            aria-hidden="true"
-          />
-          <button
-            type="button"
-            class="track-node torn-node-surface"
-            @click="selectNode(node.id)"
-          >
+          <span v-if="idx > 0" class="track-node__port track-node__port--in" aria-hidden="true" />
+          <button type="button" class="track-node torn-node-surface" @click="selectNode(node.id)">
             <span class="track-node__band" aria-hidden="true" />
             <span class="track-node__icon" aria-hidden="true">
               <AppIcon :name="node.icon" :size="15" />

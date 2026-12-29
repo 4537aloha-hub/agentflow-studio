@@ -266,70 +266,70 @@ onUnmounted(() => window.removeEventListener('keydown', handleGlobalKeydown));
       >
         <div class="cmd-panel-wrap torn-panel-wrap">
           <div class="cmd-panel torn-panel">
-          <div class="cmd-search">
-            <AppIcon name="search" :size="16" class="cmd-search__icon" />
-            <input
-              ref="searchInput"
-              v-model="query"
-              type="text"
-              class="cmd-search__input"
-              placeholder="搜索页面、设置或操作..."
-              aria-label="搜索命令面板"
-              autocomplete="off"
-            />
-            <kbd class="cmd-esc">ESC</kbd>
-          </div>
-
-          <div class="cmd-list" role="listbox">
-            <div v-if="!filtered.length" class="cmd-empty">未找到相关页面或操作</div>
-
-            <template v-else>
-              <div
-                v-for="(section, sectionIdx) in groupedSections"
-                :key="section.group"
-                class="cmd-group"
-              >
-                <div
-                  class="cmd-group__label"
-                  :class="{ 'cmd-group__label--first': sectionIdx === 0 }"
-                >
-                  {{ section.group }}
-                </div>
-                <button
-                  v-for="{ item, flatIndex } in section.items"
-                  :key="item.id"
-                  :ref="(el) => setItemRef(flatIndex, el)"
-                  type="button"
-                  class="cmd-item"
-                  :class="{ 'is-active': flatIndex === activeIndex }"
-                  role="option"
-                  :aria-selected="flatIndex === activeIndex"
-                  @mouseenter="activeIndex = flatIndex"
-                  @click="execute(item)"
-                >
-                  <AppIcon :name="item.icon" :size="16" class="cmd-item__icon" />
-                  <span class="cmd-item__title">{{ item.title }}</span>
-                  <span v-if="isSearching && item.typeHint" class="cmd-item__hint">
-                    {{ item.typeHint }}
-                  </span>
-                  <AppIcon
-                    v-if="flatIndex === activeIndex"
-                    name="corner-down-left"
-                    :size="14"
-                    class="cmd-item__enter"
-                  />
-                </button>
-              </div>
-            </template>
-          </div>
-
-          <footer class="cmd-footer">
-            <div class="cmd-footer__left">
-              <span><kbd class="cmd-kbd">↑↓</kbd> 切换</span>
-              <span><kbd class="cmd-kbd">↵</kbd> 打开</span>
+            <div class="cmd-search">
+              <AppIcon name="search" :size="16" class="cmd-search__icon" />
+              <input
+                ref="searchInput"
+                v-model="query"
+                type="text"
+                class="cmd-search__input"
+                placeholder="搜索页面、设置或操作..."
+                aria-label="搜索命令面板"
+                autocomplete="off"
+              />
+              <kbd class="cmd-esc">ESC</kbd>
             </div>
-            <kbd class="cmd-kbd">{{ shortcutHint }}</kbd>
-          </footer>
+
+            <div class="cmd-list" role="listbox">
+              <div v-if="!filtered.length" class="cmd-empty">未找到相关页面或操作</div>
+
+              <template v-else>
+                <div
+                  v-for="(section, sectionIdx) in groupedSections"
+                  :key="section.group"
+                  class="cmd-group"
+                >
+                  <div
+                    class="cmd-group__label"
+                    :class="{ 'cmd-group__label--first': sectionIdx === 0 }"
+                  >
+                    {{ section.group }}
+                  </div>
+                  <button
+                    v-for="{ item, flatIndex } in section.items"
+                    :key="item.id"
+                    :ref="(el) => setItemRef(flatIndex, el)"
+                    type="button"
+                    class="cmd-item"
+                    :class="{ 'is-active': flatIndex === activeIndex }"
+                    role="option"
+                    :aria-selected="flatIndex === activeIndex"
+                    @mouseenter="activeIndex = flatIndex"
+                    @click="execute(item)"
+                  >
+                    <AppIcon :name="item.icon" :size="16" class="cmd-item__icon" />
+                    <span class="cmd-item__title">{{ item.title }}</span>
+                    <span v-if="isSearching && item.typeHint" class="cmd-item__hint">
+                      {{ item.typeHint }}
+                    </span>
+                    <AppIcon
+                      v-if="flatIndex === activeIndex"
+                      name="corner-down-left"
+                      :size="14"
+                      class="cmd-item__enter"
+                    />
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <footer class="cmd-footer">
+              <div class="cmd-footer__left">
+                <span><kbd class="cmd-kbd">↑↓</kbd> 切换</span>
+                <span><kbd class="cmd-kbd">↵</kbd> 打开</span>
+              </div>
+              <kbd class="cmd-kbd">{{ shortcutHint }}</kbd>
+            </footer>
           </div>
         </div>
       </div>

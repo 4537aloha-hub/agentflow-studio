@@ -182,134 +182,136 @@ async function handleImportFile(event: Event) {
             aria-label="工作流设置"
             @wheel.stop
           >
-          <header class="settings-modal__head">
-            <div class="settings-modal__title">
-              <span class="settings-modal__badge" aria-hidden="true">
-                <AppIcon name="settings" :size="17" />
-              </span>
-              <h3>工作流设置</h3>
-            </div>
-            <button
-              class="settings-modal__close"
-              type="button"
-              aria-label="关闭弹窗"
-              @click="emit('close')"
-            >
-              <AppIcon name="x" :size="16" />
-            </button>
-          </header>
-
-          <div class="settings-modal__body">
-            <!-- 区块 1：自动保存 -->
-            <section class="settings-section">
-              <div class="settings-section__head">
-                <span class="settings-section__label">自动保存</span>
-                <span class="settings-section__value">
-                  {{ autoSaveIntervalSec === 0 ? '已关闭' : `每 ${autoSaveIntervalSec} 秒` }}
+            <header class="settings-modal__head">
+              <div class="settings-modal__title">
+                <span class="settings-modal__badge" aria-hidden="true">
+                  <AppIcon name="settings" :size="17" />
                 </span>
+                <h3>工作流设置</h3>
               </div>
+              <button
+                class="settings-modal__close"
+                type="button"
+                aria-label="关闭弹窗"
+                @click="emit('close')"
+              >
+                <AppIcon name="x" :size="16" />
+              </button>
+            </header>
 
-              <div class="settings-segment" role="group" aria-label="自动保存频率预设">
-                <button
-                  v-for="preset in AUTO_SAVE_PRESETS"
-                  :key="preset.value"
-                  type="button"
-                  class="settings-segment__btn"
-                  :class="{ 'is-active': autoSaveIntervalSec === preset.value }"
-                  @click="selectPresetInterval(preset.value)"
-                >
-                  {{ preset.label }}
-                </button>
-              </div>
-
-              <div class="settings-custom-row">
-                <div class="settings-custom-left">
-                  <label for="workflow-autosave-custom" class="settings-custom-label">自定义</label>
-                  <input
-                    id="workflow-autosave-custom"
-                    v-model="customSecondsInput"
-                    type="number"
-                    min="5"
-                    max="300"
-                    placeholder="5-300"
-                    class="settings-custom-input"
-                    @blur="commitCustomInterval"
-                    @keydown.enter.prevent="commitCustomInterval"
-                  />
-                  <span class="settings-custom-unit">秒</span>
+            <div class="settings-modal__body">
+              <!-- 区块 1：自动保存 -->
+              <section class="settings-section">
+                <div class="settings-section__head">
+                  <span class="settings-section__label">自动保存</span>
+                  <span class="settings-section__value">
+                    {{ autoSaveIntervalSec === 0 ? '已关闭' : `每 ${autoSaveIntervalSec} 秒` }}
+                  </span>
                 </div>
-              </div>
 
-              <p v-if="autoSaveIntervalSec === 0" class="settings-hint">
-                仅通过点击顶栏保存状态或 Ctrl+S 保存
-              </p>
-              <p v-else-if="remainingAutoSaveSec !== null" class="settings-hint">
-                {{
-                  remainingAutoSaveSec <= 1
-                    ? '即将自动保存'
-                    : `约 ${remainingAutoSaveSec} 秒后自动保存`
-                }}
-              </p>
-            </section>
-
-            <div class="settings-divider" />
-
-            <!-- 区块 2：工作流描述 -->
-            <section class="settings-section">
-              <div class="settings-section__head">
-                <label for="workflow-settings-desc" class="settings-section__label">
-                  工作流描述
-                </label>
-                <button
-                  v-if="hasDescChanged && canEdit"
-                  type="button"
-                  class="settings-desc-save-btn"
-                  @click="submitDescription"
-                >
-                  保存
-                </button>
-                <span v-else class="settings-desc-saved">已保存</span>
-              </div>
-              <textarea
-                id="workflow-settings-desc"
-                v-model="descDraft"
-                class="settings-textarea"
-                rows="3"
-                maxlength="500"
-                placeholder="补充工作流用途与说明..."
-                :disabled="!canEdit"
-              />
-            </section>
-
-            <div class="settings-divider" />
-
-            <!-- 区块 3：导入配置 -->
-            <section class="settings-section">
-              <div class="settings-import-bar">
-                <div class="settings-import-left">
-                  <AppIcon name="upload" :size="15" />
-                  <span>从本地 JSON 导入</span>
+                <div class="settings-segment" role="group" aria-label="自动保存频率预设">
+                  <button
+                    v-for="preset in AUTO_SAVE_PRESETS"
+                    :key="preset.value"
+                    type="button"
+                    class="settings-segment__btn"
+                    :class="{ 'is-active': autoSaveIntervalSec === preset.value }"
+                    @click="selectPresetInterval(preset.value)"
+                  >
+                    {{ preset.label }}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  class="settings-import-btn"
+
+                <div class="settings-custom-row">
+                  <div class="settings-custom-left">
+                    <label for="workflow-autosave-custom" class="settings-custom-label"
+                      >自定义</label
+                    >
+                    <input
+                      id="workflow-autosave-custom"
+                      v-model="customSecondsInput"
+                      type="number"
+                      min="5"
+                      max="300"
+                      placeholder="5-300"
+                      class="settings-custom-input"
+                      @blur="commitCustomInterval"
+                      @keydown.enter.prevent="commitCustomInterval"
+                    />
+                    <span class="settings-custom-unit">秒</span>
+                  </div>
+                </div>
+
+                <p v-if="autoSaveIntervalSec === 0" class="settings-hint">
+                  仅通过点击顶栏保存状态或 Ctrl+S 保存
+                </p>
+                <p v-else-if="remainingAutoSaveSec !== null" class="settings-hint">
+                  {{
+                    remainingAutoSaveSec <= 1
+                      ? '即将自动保存'
+                      : `约 ${remainingAutoSaveSec} 秒后自动保存`
+                  }}
+                </p>
+              </section>
+
+              <div class="settings-divider" />
+
+              <!-- 区块 2：工作流描述 -->
+              <section class="settings-section">
+                <div class="settings-section__head">
+                  <label for="workflow-settings-desc" class="settings-section__label">
+                    工作流描述
+                  </label>
+                  <button
+                    v-if="hasDescChanged && canEdit"
+                    type="button"
+                    class="settings-desc-save-btn"
+                    @click="submitDescription"
+                  >
+                    保存
+                  </button>
+                  <span v-else class="settings-desc-saved">已保存</span>
+                </div>
+                <textarea
+                  id="workflow-settings-desc"
+                  v-model="descDraft"
+                  class="settings-textarea"
+                  rows="3"
+                  maxlength="500"
+                  placeholder="补充工作流用途与说明..."
                   :disabled="!canEdit"
-                  @click="triggerImport"
-                >
-                  选择文件
-                </button>
-              </div>
-              <p v-if="importError" class="settings-error">{{ importError }}</p>
-              <input
-                ref="fileInput"
-                type="file"
-                accept=".json,application/json"
-                class="settings-hidden-input"
-                @change="handleImportFile"
-              />
-            </section>
-          </div>
-        </section>
+                />
+              </section>
+
+              <div class="settings-divider" />
+
+              <!-- 区块 3：导入配置 -->
+              <section class="settings-section">
+                <div class="settings-import-bar">
+                  <div class="settings-import-left">
+                    <AppIcon name="upload" :size="15" />
+                    <span>从本地 JSON 导入</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="settings-import-btn"
+                    :disabled="!canEdit"
+                    @click="triggerImport"
+                  >
+                    选择文件
+                  </button>
+                </div>
+                <p v-if="importError" class="settings-error">{{ importError }}</p>
+                <input
+                  ref="fileInput"
+                  type="file"
+                  accept=".json,application/json"
+                  class="settings-hidden-input"
+                  @change="handleImportFile"
+                />
+              </section>
+            </div>
+          </section>
         </div>
       </div>
     </Transition>

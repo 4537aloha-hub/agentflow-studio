@@ -151,10 +151,9 @@ function decryptWorkspaceModelApiKey(ciphertext: string, secretSeed: string): st
   const key = createHash('sha256').update(`agentflow:model-profile-key:${secretSeed}`).digest();
   const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex!, 'hex'));
   decipher.setAuthTag(Buffer.from(tagHex!, 'hex'));
-  return Buffer.concat([
-    decipher.update(Buffer.from(dataHex!, 'hex')),
-    decipher.final(),
-  ]).toString('utf8');
+  return Buffer.concat([decipher.update(Buffer.from(dataHex!, 'hex')), decipher.final()]).toString(
+    'utf8',
+  );
 }
 
 export async function resolveWorkspaceLlmProfile(

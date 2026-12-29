@@ -57,38 +57,42 @@ function openInStudio() {
       >
         <div class="tpl-panel-wrap torn-panel-wrap">
           <section class="tpl-panel torn-panel">
-          <header class="tpl-head">
-            <h3>{{ template.name }}</h3>
-            <button type="button" class="tpl-close" aria-label="关闭预览" @click="emit('close')">
-              <AppIcon name="x" :size="16" />
-            </button>
-          </header>
-
-          <p class="tpl-detail">{{ template.detail }}</p>
-
-          <div class="tpl-flow" aria-label="节点结构">
-            <template v-for="(node, idx) in template.nodes" :key="node">
-              <span class="tpl-node">{{ node }}</span>
-              <AppIcon
-                v-if="idx < template.nodes.length - 1"
-                name="arrow-right"
-                :size="13"
-                class="tpl-arrow"
-              />
-            </template>
-          </div>
-
-          <footer class="tpl-actions">
-            <button type="button" class="tpl-btn tpl-btn--ghost torn-btn" @click="emit('close')">
-              取消
-            </button>
-            <span class="torn-btn-wrap">
-              <button type="button" class="tpl-btn tpl-btn--primary torn-btn" @click="openInStudio">
-                <span>使用模板</span>
-                <AppIcon name="arrow-right" :size="14" />
+            <header class="tpl-head">
+              <h3>{{ template.name }}</h3>
+              <button type="button" class="tpl-close" aria-label="关闭预览" @click="emit('close')">
+                <AppIcon name="x" :size="16" />
               </button>
-            </span>
-          </footer>
+            </header>
+
+            <p class="tpl-detail">{{ template.detail }}</p>
+
+            <div class="tpl-flow" aria-label="节点结构">
+              <template v-for="(node, idx) in template.nodes" :key="node">
+                <span class="tpl-node">{{ node }}</span>
+                <AppIcon
+                  v-if="idx < template.nodes.length - 1"
+                  name="arrow-right"
+                  :size="13"
+                  class="tpl-arrow"
+                />
+              </template>
+            </div>
+
+            <footer class="tpl-actions">
+              <button type="button" class="tpl-btn tpl-btn--ghost torn-btn" @click="emit('close')">
+                取消
+              </button>
+              <span class="torn-btn-wrap">
+                <button
+                  type="button"
+                  class="tpl-btn tpl-btn--primary torn-btn"
+                  @click="openInStudio"
+                >
+                  <span>使用模板</span>
+                  <AppIcon name="arrow-right" :size="14" />
+                </button>
+              </span>
+            </footer>
           </section>
         </div>
       </div>

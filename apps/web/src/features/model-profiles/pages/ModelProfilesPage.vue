@@ -357,7 +357,9 @@ function formatTime(iso: string | null): string {
                 :class="{ 'is-active': item.toolCallingSupported }"
                 :disabled="quickTogglingId === item.id"
                 title="点击切换工具调用支持"
-                @click="handleQuickToggle(item, { toolCallingSupported: !item.toolCallingSupported })"
+                @click="
+                  handleQuickToggle(item, { toolCallingSupported: !item.toolCallingSupported })
+                "
               >
                 <AppIcon name="tools" :size="11" />
                 <span>{{ item.toolCallingSupported ? '工具调用' : '纯文本' }}</span>

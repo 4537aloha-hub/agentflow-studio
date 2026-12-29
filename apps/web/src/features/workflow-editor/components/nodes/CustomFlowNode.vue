@@ -15,9 +15,7 @@ const props = defineProps<{
   definition?: NodeDefinition | undefined;
 }>();
 
-const theme = computed(() =>
-  getNodeTheme(props.definition?.icon ?? props.data.contractNode.type),
-);
+const theme = computed(() => getNodeTheme(props.definition?.icon ?? props.data.contractNode.type));
 
 function hexToRgbString(hex: string): string {
   const clean = hex.replace('#', '').trim();

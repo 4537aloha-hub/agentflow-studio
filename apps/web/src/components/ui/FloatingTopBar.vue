@@ -297,419 +297,416 @@ onUnmounted(() => {
       <div class="floating-topbar__inner">
         <div class="floating-topbar__paper-bg torn-bar" aria-hidden="true" />
         <!-- 左侧：品牌 Logo + 工作空间切换胶囊 -->
-      <div class="floating-topbar__group">
-        <RouterLink class="topbar-brand" to="/" aria-label="AgentFlow Studio 工作台">
-          <svg
-            class="topbar-brand__mark"
-            width="28"
-            height="28"
-            viewBox="0 0 28 28"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <rect width="28" height="28" rx="8" fill="#18181B" />
-            <path
-              d="M8.5 19.5V11.5C8.5 9.84315 9.84315 8.5 11.5 8.5H15.5"
-              stroke="#FAFAFA"
-              stroke-width="2.2"
-              stroke-linecap="round"
-            />
-            <path
-              d="M19.5 8.5V16.5C19.5 18.1569 18.1569 19.5 16.5 19.5H12.5"
-              stroke="#FAFAFA"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-opacity="0.4"
-            />
-            <circle cx="19.5" cy="8.5" r="2.25" fill="#FAFAFA" />
-            <circle cx="8.5" cy="19.5" r="2.25" fill="#FAFAFA" />
-          </svg>
-          <span class="topbar-brand__name">AgentFlow Studio</span>
-        </RouterLink>
-
-        <div v-if="workspaces.workspaces.length" class="topbar-dropdown">
-          <button
-            class="workspace-pill"
-            type="button"
-            aria-label="切换工作空间"
-            :aria-expanded="workspaceMenuOpen"
-            @click="toggleWorkspaceMenu"
-          >
-            <WorkspaceSticker
-              v-if="currentWorkspace"
-              :seed="currentWorkspace.id || currentWorkspace.slug"
-              :size="20"
-              :radius="6"
-            />
-            <span class="workspace-pill__name" :title="currentWorkspace?.name">
-              {{ currentWorkspace?.name ?? '选择工作空间' }}
-            </span>
-            <span v-if="currentWorkspace" class="workspace-pill__role">
-              {{ workspaceRoleLabel(currentWorkspace.role) }}
-            </span>
-            <AppIcon name="chevron-down" :size="14" class="workspace-pill__caret" />
-          </button>
-
-          <Transition name="spring-pop">
-            <div
-              v-if="workspaceMenuOpen"
-              class="topbar-popover topbar-popover--left ws-popover"
-              role="menu"
-              aria-label="工作空间列表"
-            >
-              <div class="ws-popover__head">切换工作空间</div>
-
-              <div v-if="showWorkspaceFilter" class="ws-filter">
-                <AppIcon name="search" :size="13" class="ws-filter__icon" />
-                <input
-                  ref="workspaceFilterInputRef"
-                  v-model="workspaceFilter"
-                  type="text"
-                  class="ws-filter__input"
-                  placeholder="筛选工作空间…"
-                  aria-label="筛选工作空间"
-                  @keydown.esc.stop="closeMenus"
-                />
-              </div>
-
-              <div class="ws-popover__list">
-                <button
-                  v-for="ws in filteredWorkspaces"
-                  :key="ws.id"
-                  type="button"
-                  class="ws-menu-item"
-                  :class="{ 'ws-menu-item--active': ws.id === workspaceSelection }"
-                  role="menuitem"
-                  :title="ws.name"
-                  @click="selectWorkspace(ws.id)"
-                >
-                  <WorkspaceSticker :seed="ws.id || ws.slug" :size="24" :radius="7" />
-                  <span class="ws-menu-item__name">{{ ws.name }}</span>
-                  <span class="ws-menu-item__meta">
-                    <span class="ws-role-pill" :class="`ws-role-pill--${ws.role.toLowerCase()}`">
-                      {{ workspaceRoleLabel(ws.role) }}
-                    </span>
-                    <span class="ws-menu-item__check-slot" aria-hidden="true">
-                      <AppIcon
-                        v-if="ws.id === workspaceSelection"
-                        name="check"
-                        :size="15"
-                        class="ws-menu-item__check"
-                      />
-                    </span>
-                  </span>
-                </button>
-                <div v-if="filteredWorkspaces.length === 0" class="ws-popover__empty">
-                  未找到匹配的工作空间
-                </div>
-              </div>
-
-              <div class="ws-popover__footer">
-                <button
-                  type="button"
-                  class="ws-footer-item ws-footer-item--accent"
-                  role="menuitem"
-                  @click="openWorkspaceSettings(true)"
-                >
-                  <AppIcon name="plus" :size="14" />
-                  <span>新建工作空间</span>
-                </button>
-                <button
-                  type="button"
-                  class="ws-footer-item"
-                  role="menuitem"
-                  @click="openWorkspaceSettings(false)"
-                >
-                  <AppIcon name="workspace" :size="14" />
-                  <span>{{ canManageCurrentWorkspace ? '空间设置' : '空间信息' }}</span>
-                </button>
-              </div>
-            </div>
-          </Transition>
-        </div>
-      </div>
-
-      <!-- 中部：设置页保持纯净留白，其他页为 3 大主导航胶囊 -->
-      <div class="topbar-center-slot">
-        <Transition name="center-morph" mode="out-in">
-          <nav
-            v-if="!isSettingsRoute"
-            key="main-nav"
-            class="topbar-center-nav"
-            aria-label="全局空间导航"
-          >
-            <RouterLink
-              v-for="entry in topNavEntries"
-              :key="entry.key"
-              :to="entry.to"
-              class="topbar-nav-tab"
-              :class="{ 'topbar-nav-tab--active': entry.match(route.path) }"
-              :aria-current="entry.match(route.path) ? 'page' : undefined"
-            >
-              <!-- 工作室（四宫格画布） -->
-              <template v-if="entry.key === 'studio'">
-                <svg
-                  v-if="entry.match(route.path)"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="6" height="6" rx="1.5" />
-                  <rect x="11" y="3" width="6" height="6" rx="1.5" fill-opacity="0.55" />
-                  <rect x="3" y="11" width="6" height="6" rx="1.5" fill-opacity="0.55" />
-                  <rect x="11" y="11" width="6" height="6" rx="1.5" />
-                </svg>
-                <svg
-                  v-else
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="6" height="6" rx="1.5" />
-                  <rect x="11" y="3" width="6" height="6" rx="1.5" />
-                  <rect x="3" y="11" width="6" height="6" rx="1.5" />
-                  <rect x="11" y="11" width="6" height="6" rx="1.5" />
-                </svg>
-              </template>
-
-              <!-- 知识库（叠放纸页） -->
-              <template v-else-if="entry.key === 'knowledge'">
-                <svg
-                  v-if="entry.match(route.path)"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="4" width="11" height="13" rx="2" fill-opacity="0.45" />
-                  <rect x="6" y="3" width="11" height="13" rx="2" />
-                </svg>
-                <svg
-                  v-else
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M5 16V6a2 2 0 0 1 2-2h6" stroke-linecap="round" />
-                  <rect x="7" y="4" width="9" height="12" rx="1.75" />
-                </svg>
-              </template>
-
-              <!-- 模型与工具（双模块插槽） -->
-              <template v-else>
-                <svg
-                  v-if="entry.match(route.path)"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="14" height="6" rx="2" />
-                  <rect x="3" y="11" width="8" height="6" rx="2" fill-opacity="0.55" />
-                  <circle cx="14.5" cy="14" r="3" />
-                </svg>
-                <svg
-                  v-else
-                  width="16"
-                  height="16"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="14" height="6" rx="1.75" />
-                  <rect x="3" y="11" width="8" height="6" rx="1.75" />
-                  <circle cx="14.5" cy="14" r="2.75" />
-                </svg>
-              </template>
-              <span>{{ entry.label }}</span>
-            </RouterLink>
-          </nav>
-        </Transition>
-      </div>
-
-      <!-- 右侧：高风险审批守护胶囊 + 快捷指令 + 异常遥测(按需) + 用户菜单 -->
-      <div class="floating-topbar__group floating-topbar__group--right">
-        <button
-          v-if="pendingApprovalCount > 0"
-          type="button"
-          class="guard-pill guard-pill--alert"
-          :aria-label="`存在 ${pendingApprovalCount} 项待审批高风险调用`"
-          :title="`高风险审批队列（${pendingApprovalCount} 项待处理）`"
-          @click="
-            closeMenus();
-            approvalDrawerOpen = true;
-          "
-        >
-          <AppIcon name="shield" :size="15" />
-          <span class="guard-pill__count mono">{{ pendingApprovalCount }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="topbar-search-trigger"
-          title="搜索与快捷指令"
-          aria-label="打开全局命令面板"
-          @click="emit('openCommandPalette')"
-        >
-          <AppIcon name="search" :size="14" class="topbar-search-icon" />
-          <span class="topbar-search-placeholder">搜索...</span>
-          <kbd v-if="prefs.showShortcutHint" class="topbar-search-kbd">{{ shortcutLabel }}</kbd>
-        </button>
-
-        <div
-          v-if="showHealthAlert"
-          class="topbar-dropdown"
-          @mouseenter="healthPopoverOpen = true"
-          @mouseleave="healthPopoverOpen = false"
-        >
-          <button
-            class="health-pill"
-            :class="`health-pill--${health.overallStatus}`"
-            type="button"
-            :aria-expanded="healthPopoverOpen"
-            :aria-label="`系统状态：${healthHeadline}。查看实时健康检查`"
-            @click="toggleHealthPopover"
-          >
-            <span class="health-pill__pulse" aria-hidden="true">
-              <span class="health-pill__ring" />
-              <span class="health-pill__dot" />
-            </span>
-            <span class="health-pill__label">{{ healthHeadline }}</span>
-          </button>
-
-          <Transition name="spring-pop">
-            <div
-              v-if="healthPopoverOpen"
-              class="topbar-popover topbar-popover--right topbar-popover--health"
-              role="region"
-              aria-label="系统实时健康检查"
-            >
-              <div class="topbar-popover__head">
-                <div>
-                  <strong>系统实时遥测</strong>
-                  <span class="mono-text">最近检查 {{ checkedTime }}</span>
-                </div>
-                <TactileButton
-                  size="sm"
-                  variant="secondary"
-                  :loading="health.isRefreshing"
-                  @click="health.refresh()"
-                >
-                  <AppIcon v-if="!health.isRefreshing" name="refresh" :size="13" />
-                  <span>检查</span>
-                </TactileButton>
-              </div>
-              <ul class="health-popover-list">
-                <li
-                  v-for="svc in healthServices"
-                  :key="svc.label"
-                  class="health-popover-list__item"
-                >
-                  <span>{{ svc.label }}</span>
-                  <StatusIndicator :status="svc.status" />
-                </li>
-              </ul>
-            </div>
-          </Transition>
-        </div>
-
-        <div class="topbar-dropdown">
-          <button
-            class="account-pill"
-            type="button"
-            :title="auth.user?.email"
-            :aria-expanded="accountMenuOpen"
-            aria-label="账号操作菜单"
-            @click="toggleAccountMenu"
-          >
-            <span
-              class="account-pill__avatar"
-              :style="
-                auth.user?.avatarColor && !auth.user?.avatarUrl
-                  ? { background: auth.user.avatarColor, color: '#18181b' }
-                  : undefined
-              "
+        <div class="floating-topbar__group">
+          <RouterLink class="topbar-brand" to="/" aria-label="AgentFlow Studio 工作台">
+            <svg
+              class="topbar-brand__mark"
+              width="28"
+              height="28"
+              viewBox="0 0 28 28"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
               aria-hidden="true"
             >
-              <img
-                v-if="auth.user?.avatarUrl"
-                :src="auth.user.avatarUrl"
-                :alt="userLabel"
-                class="account-pill__avatar-img"
+              <rect width="28" height="28" rx="8" fill="#18181B" />
+              <path
+                d="M8.5 19.5V11.5C8.5 9.84315 9.84315 8.5 11.5 8.5H15.5"
+                stroke="#FAFAFA"
+                stroke-width="2.2"
+                stroke-linecap="round"
               />
-              <template v-else>{{ userInitial }}</template>
-            </span>
-            <span class="account-pill__name">{{ userLabel }}</span>
-            <AppIcon name="chevron-down" :size="14" class="account-pill__caret" />
-          </button>
+              <path
+                d="M19.5 8.5V16.5C19.5 18.1569 18.1569 19.5 16.5 19.5H12.5"
+                stroke="#FAFAFA"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-opacity="0.4"
+              />
+              <circle cx="19.5" cy="8.5" r="2.25" fill="#FAFAFA" />
+              <circle cx="8.5" cy="19.5" r="2.25" fill="#FAFAFA" />
+            </svg>
+            <span class="topbar-brand__name">AgentFlow Studio</span>
+          </RouterLink>
 
-          <Transition name="spring-pop">
-            <div
-              v-if="accountMenuOpen"
-              class="topbar-popover-wrap topbar-popover-wrap--right"
+          <div v-if="workspaces.workspaces.length" class="topbar-dropdown">
+            <button
+              class="workspace-pill"
+              type="button"
+              aria-label="切换工作空间"
+              :aria-expanded="workspaceMenuOpen"
+              @click="toggleWorkspaceMenu"
             >
+              <WorkspaceSticker
+                v-if="currentWorkspace"
+                :seed="currentWorkspace.id || currentWorkspace.slug"
+                :size="20"
+                :radius="6"
+              />
+              <span class="workspace-pill__name" :title="currentWorkspace?.name">
+                {{ currentWorkspace?.name ?? '选择工作空间' }}
+              </span>
+              <span v-if="currentWorkspace" class="workspace-pill__role">
+                {{ workspaceRoleLabel(currentWorkspace.role) }}
+              </span>
+              <AppIcon name="chevron-down" :size="14" class="workspace-pill__caret" />
+            </button>
+
+            <Transition name="spring-pop">
               <div
-                class="topbar-popover topbar-popover--right account-popover torn-card"
+                v-if="workspaceMenuOpen"
+                class="topbar-popover topbar-popover--left ws-popover"
                 role="menu"
+                aria-label="工作空间列表"
               >
-                <div class="topbar-account-head">
-                  <strong>{{ auth.user?.displayName || '开发者' }}</strong>
-                  <span class="mono-text">{{ auth.user?.email }}</span>
+                <div class="ws-popover__head">切换工作空间</div>
+
+                <div v-if="showWorkspaceFilter" class="ws-filter">
+                  <AppIcon name="search" :size="13" class="ws-filter__icon" />
+                  <input
+                    ref="workspaceFilterInputRef"
+                    v-model="workspaceFilter"
+                    type="text"
+                    class="ws-filter__input"
+                    placeholder="筛选工作空间…"
+                    aria-label="筛选工作空间"
+                    @keydown.esc.stop="closeMenus"
+                  />
                 </div>
-                <div class="topbar-popover__list">
+
+                <div class="ws-popover__list">
+                  <button
+                    v-for="ws in filteredWorkspaces"
+                    :key="ws.id"
+                    type="button"
+                    class="ws-menu-item"
+                    :class="{ 'ws-menu-item--active': ws.id === workspaceSelection }"
+                    role="menuitem"
+                    :title="ws.name"
+                    @click="selectWorkspace(ws.id)"
+                  >
+                    <WorkspaceSticker :seed="ws.id || ws.slug" :size="24" :radius="7" />
+                    <span class="ws-menu-item__name">{{ ws.name }}</span>
+                    <span class="ws-menu-item__meta">
+                      <span class="ws-role-pill" :class="`ws-role-pill--${ws.role.toLowerCase()}`">
+                        {{ workspaceRoleLabel(ws.role) }}
+                      </span>
+                      <span class="ws-menu-item__check-slot" aria-hidden="true">
+                        <AppIcon
+                          v-if="ws.id === workspaceSelection"
+                          name="check"
+                          :size="15"
+                          class="ws-menu-item__check"
+                        />
+                      </span>
+                    </span>
+                  </button>
+                  <div v-if="filteredWorkspaces.length === 0" class="ws-popover__empty">
+                    未找到匹配的工作空间
+                  </div>
+                </div>
+
+                <div class="ws-popover__footer">
                   <button
                     type="button"
-                    class="topbar-menu-item"
+                    class="ws-footer-item ws-footer-item--accent"
                     role="menuitem"
-                    @click="openPersonalSettings"
+                    @click="openWorkspaceSettings(true)"
                   >
-                    <AppIcon name="settings" :size="15" />
-                    <span>设置中心</span>
+                    <AppIcon name="plus" :size="14" />
+                    <span>新建工作空间</span>
                   </button>
                   <button
                     type="button"
-                    class="topbar-menu-item"
+                    class="ws-footer-item"
                     role="menuitem"
                     @click="openWorkspaceSettings(false)"
                   >
-                    <AppIcon name="workspace" :size="15" />
+                    <AppIcon name="workspace" :size="14" />
                     <span>{{ canManageCurrentWorkspace ? '空间设置' : '空间信息' }}</span>
                   </button>
                 </div>
-                <div class="topbar-popover__footer">
-                  <button
-                    type="button"
-                    class="topbar-menu-item topbar-menu-item--danger"
-                    role="menuitem"
-                    @click="handleLogout"
-                  >
-                    <AppIcon name="logout" :size="15" />
-                    <span>退出登录</span>
-                  </button>
-                </div>
               </div>
-            </div>
+            </Transition>
+          </div>
+        </div>
+
+        <!-- 中部：设置页保持纯净留白，其他页为 3 大主导航胶囊 -->
+        <div class="topbar-center-slot">
+          <Transition name="center-morph" mode="out-in">
+            <nav
+              v-if="!isSettingsRoute"
+              key="main-nav"
+              class="topbar-center-nav"
+              aria-label="全局空间导航"
+            >
+              <RouterLink
+                v-for="entry in topNavEntries"
+                :key="entry.key"
+                :to="entry.to"
+                class="topbar-nav-tab"
+                :class="{ 'topbar-nav-tab--active': entry.match(route.path) }"
+                :aria-current="entry.match(route.path) ? 'page' : undefined"
+              >
+                <!-- 工作室（四宫格画布） -->
+                <template v-if="entry.key === 'studio'">
+                  <svg
+                    v-if="entry.match(route.path)"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="6" height="6" rx="1.5" />
+                    <rect x="11" y="3" width="6" height="6" rx="1.5" fill-opacity="0.55" />
+                    <rect x="3" y="11" width="6" height="6" rx="1.5" fill-opacity="0.55" />
+                    <rect x="11" y="11" width="6" height="6" rx="1.5" />
+                  </svg>
+                  <svg
+                    v-else
+                    width="16"
+                    height="16"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="6" height="6" rx="1.5" />
+                    <rect x="11" y="3" width="6" height="6" rx="1.5" />
+                    <rect x="3" y="11" width="6" height="6" rx="1.5" />
+                    <rect x="11" y="11" width="6" height="6" rx="1.5" />
+                  </svg>
+                </template>
+
+                <!-- 知识库（叠放纸页） -->
+                <template v-else-if="entry.key === 'knowledge'">
+                  <svg
+                    v-if="entry.match(route.path)"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="4" width="11" height="13" rx="2" fill-opacity="0.45" />
+                    <rect x="6" y="3" width="11" height="13" rx="2" />
+                  </svg>
+                  <svg
+                    v-else
+                    width="16"
+                    height="16"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M5 16V6a2 2 0 0 1 2-2h6" stroke-linecap="round" />
+                    <rect x="7" y="4" width="9" height="12" rx="1.75" />
+                  </svg>
+                </template>
+
+                <!-- 模型与工具（双模块插槽） -->
+                <template v-else>
+                  <svg
+                    v-if="entry.match(route.path)"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="14" height="6" rx="2" />
+                    <rect x="3" y="11" width="8" height="6" rx="2" fill-opacity="0.55" />
+                    <circle cx="14.5" cy="14" r="3" />
+                  </svg>
+                  <svg
+                    v-else
+                    width="16"
+                    height="16"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="14" height="6" rx="1.75" />
+                    <rect x="3" y="11" width="8" height="6" rx="1.75" />
+                    <circle cx="14.5" cy="14" r="2.75" />
+                  </svg>
+                </template>
+                <span>{{ entry.label }}</span>
+              </RouterLink>
+            </nav>
           </Transition>
         </div>
-      </div>
+
+        <!-- 右侧：高风险审批守护胶囊 + 快捷指令 + 异常遥测(按需) + 用户菜单 -->
+        <div class="floating-topbar__group floating-topbar__group--right">
+          <button
+            v-if="pendingApprovalCount > 0"
+            type="button"
+            class="guard-pill guard-pill--alert"
+            :aria-label="`存在 ${pendingApprovalCount} 项待审批高风险调用`"
+            :title="`高风险审批队列（${pendingApprovalCount} 项待处理）`"
+            @click="
+              closeMenus();
+              approvalDrawerOpen = true;
+            "
+          >
+            <AppIcon name="shield" :size="15" />
+            <span class="guard-pill__count mono">{{ pendingApprovalCount }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="topbar-search-trigger"
+            title="搜索与快捷指令"
+            aria-label="打开全局命令面板"
+            @click="emit('openCommandPalette')"
+          >
+            <AppIcon name="search" :size="14" class="topbar-search-icon" />
+            <span class="topbar-search-placeholder">搜索...</span>
+            <kbd v-if="prefs.showShortcutHint" class="topbar-search-kbd">{{ shortcutLabel }}</kbd>
+          </button>
+
+          <div
+            v-if="showHealthAlert"
+            class="topbar-dropdown"
+            @mouseenter="healthPopoverOpen = true"
+            @mouseleave="healthPopoverOpen = false"
+          >
+            <button
+              class="health-pill"
+              :class="`health-pill--${health.overallStatus}`"
+              type="button"
+              :aria-expanded="healthPopoverOpen"
+              :aria-label="`系统状态：${healthHeadline}。查看实时健康检查`"
+              @click="toggleHealthPopover"
+            >
+              <span class="health-pill__pulse" aria-hidden="true">
+                <span class="health-pill__ring" />
+                <span class="health-pill__dot" />
+              </span>
+              <span class="health-pill__label">{{ healthHeadline }}</span>
+            </button>
+
+            <Transition name="spring-pop">
+              <div
+                v-if="healthPopoverOpen"
+                class="topbar-popover topbar-popover--right topbar-popover--health"
+                role="region"
+                aria-label="系统实时健康检查"
+              >
+                <div class="topbar-popover__head">
+                  <div>
+                    <strong>系统实时遥测</strong>
+                    <span class="mono-text">最近检查 {{ checkedTime }}</span>
+                  </div>
+                  <TactileButton
+                    size="sm"
+                    variant="secondary"
+                    :loading="health.isRefreshing"
+                    @click="health.refresh()"
+                  >
+                    <AppIcon v-if="!health.isRefreshing" name="refresh" :size="13" />
+                    <span>检查</span>
+                  </TactileButton>
+                </div>
+                <ul class="health-popover-list">
+                  <li
+                    v-for="svc in healthServices"
+                    :key="svc.label"
+                    class="health-popover-list__item"
+                  >
+                    <span>{{ svc.label }}</span>
+                    <StatusIndicator :status="svc.status" />
+                  </li>
+                </ul>
+              </div>
+            </Transition>
+          </div>
+
+          <div class="topbar-dropdown">
+            <button
+              class="account-pill"
+              type="button"
+              :title="auth.user?.email"
+              :aria-expanded="accountMenuOpen"
+              aria-label="账号操作菜单"
+              @click="toggleAccountMenu"
+            >
+              <span
+                class="account-pill__avatar"
+                :style="
+                  auth.user?.avatarColor && !auth.user?.avatarUrl
+                    ? { background: auth.user.avatarColor, color: '#18181b' }
+                    : undefined
+                "
+                aria-hidden="true"
+              >
+                <img
+                  v-if="auth.user?.avatarUrl"
+                  :src="auth.user.avatarUrl"
+                  :alt="userLabel"
+                  class="account-pill__avatar-img"
+                />
+                <template v-else>{{ userInitial }}</template>
+              </span>
+              <span class="account-pill__name">{{ userLabel }}</span>
+              <AppIcon name="chevron-down" :size="14" class="account-pill__caret" />
+            </button>
+
+            <Transition name="spring-pop">
+              <div v-if="accountMenuOpen" class="topbar-popover-wrap topbar-popover-wrap--right">
+                <div
+                  class="topbar-popover topbar-popover--right account-popover torn-card"
+                  role="menu"
+                >
+                  <div class="topbar-account-head">
+                    <strong>{{ auth.user?.displayName || '开发者' }}</strong>
+                    <span class="mono-text">{{ auth.user?.email }}</span>
+                  </div>
+                  <div class="topbar-popover__list">
+                    <button
+                      type="button"
+                      class="topbar-menu-item"
+                      role="menuitem"
+                      @click="openPersonalSettings"
+                    >
+                      <AppIcon name="settings" :size="15" />
+                      <span>设置中心</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="topbar-menu-item"
+                      role="menuitem"
+                      @click="openWorkspaceSettings(false)"
+                    >
+                      <AppIcon name="workspace" :size="15" />
+                      <span>{{ canManageCurrentWorkspace ? '空间设置' : '空间信息' }}</span>
+                    </button>
+                  </div>
+                  <div class="topbar-popover__footer">
+                    <button
+                      type="button"
+                      class="topbar-menu-item topbar-menu-item--danger"
+                      role="menuitem"
+                      @click="handleLogout"
+                    >
+                      <AppIcon name="logout" :size="15" />
+                      <span>退出登录</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </Transition>
+          </div>
+        </div>
       </div>
     </div>
 

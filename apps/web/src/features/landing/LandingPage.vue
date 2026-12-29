@@ -158,7 +158,10 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   background-color: var(--paper-desk-bg, #e8e5de);
-  background-image: radial-gradient(var(--paper-desk-dot, rgba(58, 53, 46, 0.11)) 1.15px, transparent 1.15px);
+  background-image: radial-gradient(
+    var(--paper-desk-dot, rgba(58, 53, 46, 0.11)) 1.15px,
+    transparent 1.15px
+  );
   background-size: 22px 22px;
   background-attachment: fixed;
   color: var(--paper-ink, #23211e);

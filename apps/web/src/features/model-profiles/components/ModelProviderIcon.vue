@@ -78,7 +78,7 @@ function matchBrandByText(text: string): ProviderBrand | null {
 function matchBrandByBaseUrl(baseUrl: string): ProviderBrand | null {
   const raw = baseUrl.trim();
   if (!raw) return null;
-  let host = '';
+  let host: string;
   try {
     host = new URL(raw).host.toLowerCase();
   } catch {

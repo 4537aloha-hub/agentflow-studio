@@ -170,7 +170,16 @@ function extractReadableText(value: unknown): string | null {
   if (typeof value === 'string') return value;
   if (typeof value !== 'object' || Array.isArray(value)) return null;
   const rec = value as Record<string, unknown>;
-  const preferredKeys = ['text', 'query', 'question', 'answer', 'output', 'content', 'message', 'result'];
+  const preferredKeys = [
+    'text',
+    'query',
+    'question',
+    'answer',
+    'output',
+    'content',
+    'message',
+    'result',
+  ];
   for (const key of preferredKeys) {
     const candidate = rec[key];
     if (typeof candidate === 'string' && candidate.trim()) {

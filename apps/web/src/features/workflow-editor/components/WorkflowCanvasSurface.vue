@@ -156,7 +156,9 @@ const renderedEdges = computed<EditorEdge[]>(() => {
       srcStatus === 'succeeded' && dstStatus === 'running'
         ? 'af-edge--pulse'
         : srcStatus === 'succeeded' &&
-            (dstStatus === 'succeeded' || dstStatus === 'failed' || dstStatus === 'waiting_approval')
+            (dstStatus === 'succeeded' ||
+              dstStatus === 'failed' ||
+              dstStatus === 'waiting_approval')
           ? 'af-edge--done'
           : undefined;
     if (!className) return edge;
@@ -718,7 +720,10 @@ function onCanvasKeydown(event: KeyboardEvent) {
   }
 }
 
-function miniMapNodeColor(node: { type?: string | undefined; data?: Record<string, unknown> }): string {
+function miniMapNodeColor(node: {
+  type?: string | undefined;
+  data?: Record<string, unknown>;
+}): string {
   const def = node.data?.nodeDefinition;
   const icon =
     def && typeof def === 'object' && 'icon' in def && typeof def.icon === 'string'
@@ -781,7 +786,13 @@ defineExpose({
       @move-end="handleMoveEnd"
       @nodes-initialized="onNodesInitialized"
     >
-      <Background variant="dots" :gap="22" :size="1" color="rgba(58, 53, 46, 0.12)" bg-color="#e8e5de" />
+      <Background
+        variant="dots"
+        :gap="22"
+        :size="1"
+        color="rgba(58, 53, 46, 0.12)"
+        bg-color="#e8e5de"
+      />
       <MiniMap
         v-if="minimapOpen"
         position="bottom-left"

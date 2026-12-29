@@ -33,6 +33,7 @@ describe('StartInputsEditor', () => {
   it('supports nested object and array item schemas without losing their types', async () => {
     const wrapper = mount(StartInputsEditor, {
       props: { workflowInputs: emptyObject, canEdit: true },
+      global: { stubs: { teleport: true } },
     });
     await wrapper.get('.start-inputs-add-btn').trigger('click');
     await wrapper.get('.start-input-card__name').setValue('profile');

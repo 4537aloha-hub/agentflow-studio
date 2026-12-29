@@ -160,16 +160,16 @@ pnpm dev:web      # 前端开发服务器，默认 http://127.0.0.1:5173
 
 ## 常用工程命令
 
-| 命令 | 说明 |
-| :--- | :--- |
-| `pnpm build` | 构建全部 workspace 包与应用 |
-| `pnpm lint` | 运行 ESLint 全仓代码规范检查 |
-| `pnpm format:check` | 运行 Prettier 格式校验 |
-| `pnpm typecheck` | 执行全仓 TypeScript 与 Vue 类型检查 |
-| `pnpm test:unit` | 运行各包与应用的 Vitest 单元测试 |
-| `pnpm test:integration` | 运行数据库、Worker 与 API 集成测试（使用独立测试库） |
-| `pnpm test:e2e` | 运行全栈核心生命周期 E2E 测试 |
-| `pnpm ci:verify` | 本地一键执行 CI 等效检查（格式 + Lint + 类型 + 单测） |
+| 命令                    | 说明                                                  |
+| :---------------------- | :---------------------------------------------------- |
+| `pnpm build`            | 构建全部 workspace 包与应用                           |
+| `pnpm lint`             | 运行 ESLint 全仓代码规范检查                          |
+| `pnpm format:check`     | 运行 Prettier 格式校验                                |
+| `pnpm typecheck`        | 执行全仓 TypeScript 与 Vue 类型检查                   |
+| `pnpm test:unit`        | 运行各包与应用的 Vitest 单元测试                      |
+| `pnpm test:integration` | 运行数据库、Worker 与 API 集成测试（使用独立测试库）  |
+| `pnpm test:e2e`         | 运行全栈核心生命周期 E2E 测试                         |
+| `pnpm ci:verify`        | 本地一键执行 CI 等效检查（格式 + Lint + 类型 + 单测） |
 
 ---
 

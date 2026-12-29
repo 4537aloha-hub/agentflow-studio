@@ -244,10 +244,6 @@ const memberRoleOptions: readonly TactileSelectOption[] = [
 
 const ownerCount = computed(() => members.value.filter((m) => m.role === 'owner').length);
 
-const currentUserMember = computed(
-  () => members.value.find((m) => m.userId === auth.user?.id) ?? null,
-);
-
 const canLeaveWorkspace = computed(() => {
   if (!currentWorkspace.value) return false;
   if (currentWorkspace.value.role !== 'owner') return true;

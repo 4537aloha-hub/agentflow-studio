@@ -19,9 +19,7 @@ type UnauthorizedRedirectHandler = () => void;
 
 let unauthorizedRedirectHandler: UnauthorizedRedirectHandler | null = null;
 
-export function setUnauthorizedRedirectHandler(
-  handler: UnauthorizedRedirectHandler | null,
-): void {
+export function setUnauthorizedRedirectHandler(handler: UnauthorizedRedirectHandler | null): void {
   unauthorizedRedirectHandler = handler;
 }
 

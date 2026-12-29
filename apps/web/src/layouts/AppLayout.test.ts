@@ -124,12 +124,12 @@ describe('AppLayout', () => {
 
     expect(wrapper.get('.topbar-brand').text()).toContain('AgentFlow Studio');
     expect(wrapper.get('.workspace-pill').text()).toContain('测试工作空间');
-    expect(wrapper.get('.workspace-pill').text()).toContain('OWNER');
+    expect(wrapper.get('.workspace-pill').text()).toContain('所有者');
     expect(wrapper.get('.account-pill').text()).toContain('Test User');
     expect(wrapper.findAll('.topbar-nav-tab')).toHaveLength(3);
     expect(wrapper.find('.dock-item').exists()).toBe(false);
-    expect(wrapper.find('.guard-pill').exists()).toBe(true);
-    expect(wrapper.find('.topbar-cmd-btn').exists()).toBe(true);
+    expect(wrapper.find('.guard-pill').exists()).toBe(false);
+    expect(wrapper.find('.topbar-search-trigger').exists()).toBe(true);
     expect(wrapper.text()).toContain('dashboard slot');
     wrapper.unmount();
   });
@@ -171,8 +171,8 @@ describe('AppLayout', () => {
     expect(wrapper.text()).toContain('PostgreSQL');
     expect(wrapper.text()).toContain('Redis');
 
-    await wrapper.get('.topbar-cmd-btn').trigger('click');
-    expect(document.body.textContent).toContain('空间画布');
+    await wrapper.get('.topbar-search-trigger').trigger('click');
+    expect(document.body.textContent).toContain('运行分析');
     wrapper.unmount();
   });
 });

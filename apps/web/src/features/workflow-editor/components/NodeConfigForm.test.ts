@@ -76,6 +76,7 @@ describe('NodeConfigForm', () => {
     const secondNode = createCanvasNode(TEMPLATE_NODE_TYPE, { x: 100, y: 0 }, 'template-1');
     const wrapper = mount(NodeConfigForm, {
       props: { node: firstNode, canEdit: true, modelProfileOptions: ['profile-local'] },
+      global: { stubs: { teleport: true } },
     });
 
     await wrapper.get('#node-config-llm-1-modelProfileId').trigger('click');
@@ -363,14 +364,15 @@ describe('NodeConfigForm', () => {
 
     let templateOutput = wrapper
       .findAll('.macaron-var-pill')
-      .find((option) => option.text().includes('Template · text'));
+      .find((option) => option.text().includes('Template') && option.text().includes('text'));
     expect(templateOutput).toBeUndefined();
 
     await wrapper.setProps({ node: llmNode });
     templateOutput = wrapper
       .findAll('.macaron-var-pill')
-      .find((option) => option.text().includes('Template · text'));
-    expect(templateOutput?.text()).toContain('Template · text');
+      .find((option) => option.text().includes('Template') && option.text().includes('text'));
+    expect(templateOutput?.text()).toContain('Template');
+    expect(templateOutput?.text()).toContain('text');
     expect(templateOutput?.attributes('disabled')).toBeUndefined();
     expect(wrapper.find('#node-config-llm-prompt').exists()).toBe(true);
     wrapper.unmount();

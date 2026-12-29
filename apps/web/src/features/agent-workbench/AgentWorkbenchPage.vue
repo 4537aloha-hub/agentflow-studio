@@ -981,11 +981,7 @@ onBeforeUnmount(() => {
           </div>
           <h3>当前空间尚无可用的 Agent 工作流</h3>
           <p>请先在空间画布中配置包含 Agent 节点的工作流并发布，即可在此开展对话与轨迹测试。</p>
-          <button
-            type="button"
-            class="button button--primary"
-            @click="router.push('/')"
-          >
+          <button type="button" class="button button--primary" @click="router.push('/')">
             <span>前往画布发布工作流</span>
             <AppIcon name="arrow-right" :size="14" />
           </button>

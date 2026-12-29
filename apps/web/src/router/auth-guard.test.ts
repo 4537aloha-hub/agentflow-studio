@@ -2,7 +2,11 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia';
 import { createMemoryHistory } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppRouter } from './index';
-import { AUTH_STORAGE_KEY, DEFAULT_SESSION_TTL_MS, setUnauthorizedRedirectHandler } from '@/stores/auth';
+import {
+  AUTH_STORAGE_KEY,
+  DEFAULT_SESSION_TTL_MS,
+  setUnauthorizedRedirectHandler,
+} from '@/stores/auth';
 import { apiRequest, setAccessToken } from '@/api/http';
 import * as notify from '@/utils/notify';
 

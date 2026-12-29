@@ -23,8 +23,6 @@ import {
   startDocumentIndex,
   uploadDocument,
 } from '@/api/datasets';
-import { listWorkflows } from '@/api/content';
-import EmptyState from '@/components/feedback/EmptyState.vue';
 import ErrorState from '@/components/feedback/ErrorState.vue';
 import LoadingState from '@/components/feedback/LoadingState.vue';
 import { datasetListCache, useDelayedLoading } from '@/stores/workspace-list-cache';
@@ -186,12 +184,7 @@ async function load() {
   }
   error.value = '';
   try {
-    const [page, workflowPage] = await Promise.all([
-      listDatasets(workspaceId),
-      !datasetId.value
-        ? listWorkflows(workspaceId, { pageSize: 100, status: 'all' }).catch(() => null)
-        : Promise.resolve(null),
-    ]);
+    const page = await listDatasets(workspaceId);
     if (request !== requestSequence) return;
     datasets.value = page.items;
     datasetListCache.set(workspaceId, page.items, page.total);
@@ -908,93 +901,93 @@ function showToast(message: string, tone: 'success' | 'error' | 'info' = 'succes
           class="kb-card-shell torn-card-wrap torn-card-wrap--interactive"
         >
           <article class="kb-card torn-card" @click="goDatasetDetail(dataset.id)">
-          <div class="kb-card__head">
-            <span class="kb-card-layer-icon" aria-hidden="true">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 20 20"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
+            <div class="kb-card__head">
+              <span class="kb-card-layer-icon" aria-hidden="true">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M10 3L17 6.8L10 10.6L3 6.8L10 3Z"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M3 10.5L10 14.3L17 10.5"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <path
+                    d="M3 14L10 17.8L17 14"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </span>
+              <div class="kb-card__identity">
+                <strong class="kb-card__title">{{ dataset.name }}</strong>
+              </div>
+              <span
+                class="kb-status-pill"
+                :class="dataset.documentCount > 0 ? 'is-ready' : 'is-empty'"
               >
-                <path
-                  d="M10 3L17 6.8L10 10.6L3 6.8L10 3Z"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M3 10.5L10 14.3L17 10.5"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M3 14L10 17.8L17 14"
-                  stroke="currentColor"
-                  stroke-width="1.65"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </span>
-            <div class="kb-card__identity">
-              <strong class="kb-card__title">{{ dataset.name }}</strong>
+                {{ dataset.documentCount > 0 ? '已就绪' : '待上传' }}
+              </span>
             </div>
-            <span
-              class="kb-status-pill"
-              :class="dataset.documentCount > 0 ? 'is-ready' : 'is-empty'"
-            >
-              {{ dataset.documentCount > 0 ? '已就绪' : '待上传' }}
-            </span>
-          </div>
 
-          <div class="kb-card__body">
-            <p v-if="dataset.description" class="kb-card__desc">{{ dataset.description }}</p>
-            <div class="kb-card__stats">
-              <span class="stat-tag">{{ dataset.documentCount }} 份文档</span>
-              <span class="stat-tag">被 {{ dataset.workflowRefCount ?? 0 }} 个工作流引用</span>
+            <div class="kb-card__body">
+              <p v-if="dataset.description" class="kb-card__desc">{{ dataset.description }}</p>
+              <div class="kb-card__stats">
+                <span class="stat-tag">{{ dataset.documentCount }} 份文档</span>
+                <span class="stat-tag">被 {{ dataset.workflowRefCount ?? 0 }} 个工作流引用</span>
+              </div>
             </div>
-          </div>
 
-          <footer class="kb-card__foot" @click.stop>
-            <div class="kb-card__foot-left">
-              <button type="button" class="kb-btn-manage" @click="goDatasetDetail(dataset.id)">
-                管理文档
-              </button>
-              <button
-                v-if="dataset.documentCount > 0"
-                type="button"
-                class="kb-btn-recall"
-                @click="goDatasetDetail(dataset.id, true)"
-              >
-                <AppIcon name="search" :size="13" />
-                <span>召回测试</span>
-              </button>
-            </div>
-            <div v-if="canWrite" class="kb-card__foot-right">
-              <button
-                type="button"
-                class="kb-icon-btn"
-                title="编辑知识库"
-                aria-label="编辑知识库"
-                @click="openEditDataset(dataset)"
-              >
-                <AppIcon name="edit" :size="14" />
-              </button>
-              <button
-                type="button"
-                class="kb-icon-btn is-danger"
-                title="删除知识库"
-                aria-label="删除知识库"
-                @click="handleDeleteDataset(dataset)"
-              >
-                <AppIcon name="trash" :size="14" />
-              </button>
-            </div>
-          </footer>
+            <footer class="kb-card__foot" @click.stop>
+              <div class="kb-card__foot-left">
+                <button type="button" class="kb-btn-manage" @click="goDatasetDetail(dataset.id)">
+                  管理文档
+                </button>
+                <button
+                  v-if="dataset.documentCount > 0"
+                  type="button"
+                  class="kb-btn-recall"
+                  @click="goDatasetDetail(dataset.id, true)"
+                >
+                  <AppIcon name="search" :size="13" />
+                  <span>召回测试</span>
+                </button>
+              </div>
+              <div v-if="canWrite" class="kb-card__foot-right">
+                <button
+                  type="button"
+                  class="kb-icon-btn"
+                  title="编辑知识库"
+                  aria-label="编辑知识库"
+                  @click="openEditDataset(dataset)"
+                >
+                  <AppIcon name="edit" :size="14" />
+                </button>
+                <button
+                  type="button"
+                  class="kb-icon-btn is-danger"
+                  title="删除知识库"
+                  aria-label="删除知识库"
+                  @click="handleDeleteDataset(dataset)"
+                >
+                  <AppIcon name="trash" :size="14" />
+                </button>
+              </div>
+            </footer>
           </article>
         </div>
       </div>
@@ -1013,250 +1006,250 @@ function showToast(message: string, tone: 'success' | 'error' | 'info' = 'succes
             @dragleave.prevent="dragOver = false"
             @drop.prevent="handleDropFiles"
           >
-          <div class="doc-panel__head">
-            <div class="doc-panel__title">
-              <h2>文档列表</h2>
-              <span class="doc-count mono">{{ documents.length }}</span>
+            <div class="doc-panel__head">
+              <div class="doc-panel__title">
+                <h2>文档列表</h2>
+                <span class="doc-count mono">{{ documents.length }}</span>
+              </div>
+              <button
+                v-if="canWrite && documents.length > 0"
+                type="button"
+                class="mini-drop-trigger"
+                :disabled="uploadPickerOpen"
+                @click="openFilePicker"
+              >
+                <AppIcon name="upload" :size="13" />
+                <span>拖拽或点击上传</span>
+              </button>
             </div>
+
+            <!-- 按需出现的轻量上传进度条 -->
+            <div v-if="tasks.length > 0" class="task-stack" aria-label="上传进度">
+              <div v-for="task in tasks" :key="task.key" class="task-row">
+                <div class="task-row__info">
+                  <span class="task-row__name">{{ task.name }}</span>
+                  <span class="task-row__size mono">{{ formatSize(task.file.size) }}</span>
+                </div>
+                <div v-if="task.state === 'uploading'" class="task-row__progress">
+                  <div class="progress-track">
+                    <div class="progress-fill" :style="{ width: `${task.percent ?? 0}%` }" />
+                  </div>
+                  <span class="mono task-row__pct">{{ task.percent ?? 0 }}%</span>
+                </div>
+                <div v-else-if="task.state === 'completed'" class="task-row__done">
+                  <span class="task-badge-ok">上传成功</span>
+                  <button
+                    type="button"
+                    class="task-dismiss"
+                    aria-label="关闭提示"
+                    @click="dismissTask(task.key)"
+                  >
+                    <AppIcon name="x" :size="12" />
+                  </button>
+                </div>
+                <div v-else class="task-row__fail">
+                  <span class="task-badge-err">{{ task.error }}</span>
+                  <button type="button" class="task-retry-btn" @click="retry(task)">重试</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 0 文档空态 = 可直接拖拽上传的大圆角温柔投放区 -->
             <button
-              v-if="canWrite && documents.length > 0"
+              v-if="documents.length === 0"
               type="button"
-              class="mini-drop-trigger"
-              :disabled="uploadPickerOpen"
-              @click="openFilePicker"
+              class="dropzone-empty knowledge-upload-trigger"
+              :disabled="!canWrite || uploadPickerOpen"
+              @click="canWrite && openFilePicker()"
             >
-              <AppIcon name="upload" :size="13" />
-              <span>拖拽或点击上传</span>
+              <div class="dropzone-empty__badge">
+                <AppIcon name="upload" :size="22" />
+              </div>
+              <p class="dropzone-empty__title">点击或拖拽文件到这里上传</p>
+              <p class="dropzone-empty__sub">
+                支持 PDF、TXT、Markdown · 上限
+                {{ uploadPolicy ? formatSize(uploadPolicy.maxFileSizeBytes) : '10 MB' }}
+              </p>
             </button>
-          </div>
 
-          <!-- 按需出现的轻量上传进度条 -->
-          <div v-if="tasks.length > 0" class="task-stack" aria-label="上传进度">
-            <div v-for="task in tasks" :key="task.key" class="task-row">
-              <div class="task-row__info">
-                <span class="task-row__name">{{ task.name }}</span>
-                <span class="task-row__size mono">{{ formatSize(task.file.size) }}</span>
-              </div>
-              <div v-if="task.state === 'uploading'" class="task-row__progress">
-                <div class="progress-track">
-                  <div class="progress-fill" :style="{ width: `${task.percent ?? 0}%` }" />
-                </div>
-                <span class="mono task-row__pct">{{ task.percent ?? 0 }}%</span>
-              </div>
-              <div v-else-if="task.state === 'completed'" class="task-row__done">
-                <span class="task-badge-ok">上传成功</span>
-                <button
-                  type="button"
-                  class="task-dismiss"
-                  aria-label="关闭提示"
-                  @click="dismissTask(task.key)"
-                >
-                  <AppIcon name="x" :size="12" />
-                </button>
-              </div>
-              <div v-else class="task-row__fail">
-                <span class="task-badge-err">{{ task.error }}</span>
-                <button type="button" class="task-retry-btn" @click="retry(task)">重试</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 0 文档空态 = 可直接拖拽上传的大圆角温柔投放区 -->
-          <button
-            v-if="documents.length === 0"
-            type="button"
-            class="dropzone-empty knowledge-upload-trigger"
-            :disabled="!canWrite || uploadPickerOpen"
-            @click="canWrite && openFilePicker()"
-          >
-            <div class="dropzone-empty__badge">
-              <AppIcon name="upload" :size="22" />
-            </div>
-            <p class="dropzone-empty__title">点击或拖拽文件到这里上传</p>
-            <p class="dropzone-empty__sub">
-              支持 PDF、TXT、Markdown · 上限
-              {{ uploadPolicy ? formatSize(uploadPolicy.maxFileSizeBytes) : '10 MB' }}
-            </p>
-          </button>
-
-          <!-- 有文档态：简洁卡片行 -->
-          <div v-else class="doc-list">
-            <article v-for="document in documents" :key="document.id" class="knowledge-document">
-              <div class="doc-item__left">
-                <span class="doc-ext-badge mono">{{ fileExtBadge(document.name) }}</span>
-                <div class="doc-item__meta">
-                  <div class="doc-item__name-row">
-                    <strong class="doc-item__name">{{ document.name }}</strong>
-                    <span class="doc-status-pill" :class="`is-${document.indexStatus}`">
-                      {{ statusLabel(document.indexStatus) }}
-                    </span>
-                  </div>
-                  <div class="doc-item__sub mono">
-                    <span>{{ formatSize(document.fileSize) }}</span>
-                    <template v-if="document.latestIndex">
-                      <span>·</span>
-                      <span>{{ document.latestIndex.chunkCount }} 切片</span>
-                    </template>
-                    <span v-if="document.errorMessage" class="doc-err-inline">
-                      · {{ document.errorMessage }}
-                    </span>
+            <!-- 有文档态：简洁卡片行 -->
+            <div v-else class="doc-list">
+              <article v-for="document in documents" :key="document.id" class="knowledge-document">
+                <div class="doc-item__left">
+                  <span class="doc-ext-badge mono">{{ fileExtBadge(document.name) }}</span>
+                  <div class="doc-item__meta">
+                    <div class="doc-item__name-row">
+                      <strong class="doc-item__name">{{ document.name }}</strong>
+                      <span class="doc-status-pill" :class="`is-${document.indexStatus}`">
+                        {{ statusLabel(document.indexStatus) }}
+                      </span>
+                    </div>
+                    <div class="doc-item__sub mono">
+                      <span>{{ formatSize(document.fileSize) }}</span>
+                      <template v-if="document.latestIndex">
+                        <span>·</span>
+                        <span>{{ document.latestIndex.chunkCount }} 切片</span>
+                      </template>
+                      <span v-if="document.errorMessage" class="doc-err-inline">
+                        · {{ document.errorMessage }}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div class="doc-item__actions knowledge-document__actions">
-                <button
-                  v-if="canWrite && document.canStartIndex"
-                  class="doc-action-pill is-primary"
-                  type="button"
-                  :disabled="
-                    isIndexActive(document.indexStatus) || indexingIds.includes(document.id)
-                  "
-                  @click="indexDocument(document)"
-                >
-                  {{
-                    isIndexActive(document.indexStatus)
-                      ? statusLabel(document.indexStatus)
-                      : document.latestIndex
-                        ? '重新索引'
-                        : '开始索引'
-                  }}
-                </button>
-                <button
-                  v-if="document.latestIndex?.status === 'completed'"
-                  class="doc-action-pill"
-                  type="button"
-                  @click="openChunks(document)"
-                >
-                  查看分块
-                </button>
-                <button
-                  class="doc-icon-btn"
-                  type="button"
-                  :disabled="!document.downloadable"
-                  title="下载原文件"
-                  aria-label="下载原文件"
-                  @click="download(document)"
-                >
-                  <AppIcon name="download" :size="14" />
-                </button>
-                <button
-                  v-if="canWrite && document.canRetryUpload"
-                  class="doc-action-pill"
-                  type="button"
-                  @click="chooseDocumentRetry(document.id)"
-                >
-                  重试上传
-                </button>
-                <button
-                  v-if="canWrite"
-                  class="doc-icon-btn is-danger"
-                  type="button"
-                  title="删除文档"
-                  aria-label="删除文档"
-                  @click="remove(document)"
-                >
-                  <AppIcon name="trash" :size="14" />
-                </button>
-              </div>
-            </article>
-          </div>
+                <div class="doc-item__actions knowledge-document__actions">
+                  <button
+                    v-if="canWrite && document.canStartIndex"
+                    class="doc-action-pill is-primary"
+                    type="button"
+                    :disabled="
+                      isIndexActive(document.indexStatus) || indexingIds.includes(document.id)
+                    "
+                    @click="indexDocument(document)"
+                  >
+                    {{
+                      isIndexActive(document.indexStatus)
+                        ? statusLabel(document.indexStatus)
+                        : document.latestIndex
+                          ? '重新索引'
+                          : '开始索引'
+                    }}
+                  </button>
+                  <button
+                    v-if="document.latestIndex?.status === 'completed'"
+                    class="doc-action-pill"
+                    type="button"
+                    @click="openChunks(document)"
+                  >
+                    查看分块
+                  </button>
+                  <button
+                    class="doc-icon-btn"
+                    type="button"
+                    :disabled="!document.downloadable"
+                    title="下载原文件"
+                    aria-label="下载原文件"
+                    @click="download(document)"
+                  >
+                    <AppIcon name="download" :size="14" />
+                  </button>
+                  <button
+                    v-if="canWrite && document.canRetryUpload"
+                    class="doc-action-pill"
+                    type="button"
+                    @click="chooseDocumentRetry(document.id)"
+                  >
+                    重试上传
+                  </button>
+                  <button
+                    v-if="canWrite"
+                    class="doc-icon-btn is-danger"
+                    type="button"
+                    title="删除文档"
+                    aria-label="删除文档"
+                    @click="remove(document)"
+                  >
+                    <AppIcon name="trash" :size="14" />
+                  </button>
+                </div>
+              </article>
+            </div>
           </section>
         </div>
 
         <!-- 右侧常驻侧栏：「召回测试」手撕档案纸卡片 -->
         <div class="recall-panel-wrap torn-wrapper">
           <aside class="recall-panel torn-card" aria-label="召回测试">
-          <div class="recall-panel__head">
-            <div class="recall-panel__head-left">
-              <div class="recall-panel__badge">
-                <AppIcon name="search" :size="16" />
+            <div class="recall-panel__head">
+              <div class="recall-panel__head-left">
+                <div class="recall-panel__badge">
+                  <AppIcon name="search" :size="16" />
+                </div>
+                <div class="recall-panel__title">
+                  <h2>召回测试</h2>
+                  <span>预览命中切片与相似度</span>
+                </div>
               </div>
-              <div class="recall-panel__title">
-                <h2>召回测试</h2>
-                <span>预览命中切片与相似度</span>
-              </div>
-            </div>
-            <div v-if="documents.length > 0" class="recall-topk-wrap">
-              <TactileSelect
-                :model-value="searchTopK"
-                :options="topKOptions"
-                :disabled="searching"
-                aria-label="返回条数 Top K"
-                @update:model-value="searchTopK = $event"
-              />
-            </div>
-          </div>
-
-          <!-- 0 文档空态：干净清晰的未解锁展示 -->
-          <div v-if="documents.length === 0" class="recall-locked">
-            <div class="recall-locked__badge">
-              <AppIcon name="search" :size="20" />
-            </div>
-            <p class="recall-locked__title">等待上传文档</p>
-            <p class="recall-locked__sub">上传并完成索引后，即可在这里预览命中切片</p>
-          </div>
-
-          <template v-else>
-            <form class="recall-form knowledge-search" @submit.prevent="runSearch">
-              <div class="recall-composer">
-                <textarea
-                  ref="searchInputRef"
-                  v-model="searchQuery"
-                  class="recall-textarea knowledge-search__input"
-                  rows="3"
-                  maxlength="2000"
-                  placeholder="输入测试问题，按 Ctrl+Enter 或点击开始测试..."
-                  aria-label="召回测试问句"
-                  @keydown.ctrl.enter.prevent="runSearch"
-                  @keydown.meta.enter.prevent="runSearch"
+              <div v-if="documents.length > 0" class="recall-topk-wrap">
+                <TactileSelect
+                  :model-value="searchTopK"
+                  :options="topKOptions"
+                  :disabled="searching"
+                  aria-label="返回条数 Top K"
+                  @update:model-value="searchTopK = $event"
                 />
-                <div class="recall-composer__foot">
-                  <button
-                    class="recall-submit-btn"
-                    type="submit"
-                    :disabled="!searchQuery.trim() || searching"
-                  >
-                    <AppIcon name="sparkles" :size="13" />
-                    <span>{{ searching ? '测试中…' : '开始测试' }}</span>
-                  </button>
-                </div>
               </div>
-            </form>
+            </div>
 
-            <p v-if="searchNotice" class="recall-notice">{{ searchNotice }}</p>
+            <!-- 0 文档空态：干净清晰的未解锁展示 -->
+            <div v-if="documents.length === 0" class="recall-locked">
+              <div class="recall-locked__badge">
+                <AppIcon name="search" :size="20" />
+              </div>
+              <p class="recall-locked__title">等待上传文档</p>
+              <p class="recall-locked__sub">上传并完成索引后，即可在这里预览命中切片</p>
+            </div>
 
-            <!-- 检索结果 -->
-            <div v-if="searchResults.length > 0" class="recall-results">
-              <article
-                v-for="result in searchResults"
-                :key="result.chunkId"
-                class="recall-result-card"
-              >
-                <div class="recall-result-card__head">
-                  <span class="recall-result-source"
-                    >{{ result.documentName }} · #{{ result.chunkIndex + 1 }}</span
-                  >
-                  <span class="recall-score-pill mono">
-                    {{ (result.similarityScore * 100).toFixed(1) }}%
-                  </span>
-                </div>
-                <div class="recall-score-bar" aria-hidden="true">
-                  <div
-                    class="recall-score-bar__fill"
-                    :style="{
-                      width: `${Math.min(100, Math.max(4, result.similarityScore * 100))}%`,
-                    }"
+            <template v-else>
+              <form class="recall-form knowledge-search" @submit.prevent="runSearch">
+                <div class="recall-composer">
+                  <textarea
+                    ref="searchInputRef"
+                    v-model="searchQuery"
+                    class="recall-textarea knowledge-search__input"
+                    rows="3"
+                    maxlength="2000"
+                    placeholder="输入测试问题，按 Ctrl+Enter 或点击开始测试..."
+                    aria-label="召回测试问句"
+                    @keydown.ctrl.enter.prevent="runSearch"
+                    @keydown.meta.enter.prevent="runSearch"
                   />
+                  <div class="recall-composer__foot">
+                    <button
+                      class="recall-submit-btn"
+                      type="submit"
+                      :disabled="!searchQuery.trim() || searching"
+                    >
+                      <AppIcon name="sparkles" :size="13" />
+                      <span>{{ searching ? '测试中…' : '开始测试' }}</span>
+                    </button>
+                  </div>
                 </div>
-                <p class="recall-result-text">{{ result.text }}</p>
-              </article>
-            </div>
+              </form>
 
-            <div v-else-if="searchNotice" class="recall-empty">
-              <p>暂无匹配的已索引切片，请确认文档已完成索引。</p>
-            </div>
-          </template>
+              <p v-if="searchNotice" class="recall-notice">{{ searchNotice }}</p>
+
+              <!-- 检索结果 -->
+              <div v-if="searchResults.length > 0" class="recall-results">
+                <article
+                  v-for="result in searchResults"
+                  :key="result.chunkId"
+                  class="recall-result-card"
+                >
+                  <div class="recall-result-card__head">
+                    <span class="recall-result-source"
+                      >{{ result.documentName }} · #{{ result.chunkIndex + 1 }}</span
+                    >
+                    <span class="recall-score-pill mono">
+                      {{ (result.similarityScore * 100).toFixed(1) }}%
+                    </span>
+                  </div>
+                  <div class="recall-score-bar" aria-hidden="true">
+                    <div
+                      class="recall-score-bar__fill"
+                      :style="{
+                        width: `${Math.min(100, Math.max(4, result.similarityScore * 100))}%`,
+                      }"
+                    />
+                  </div>
+                  <p class="recall-result-text">{{ result.text }}</p>
+                </article>
+              </div>
+
+              <div v-else-if="searchNotice" class="recall-empty">
+                <p>暂无匹配的已索引切片，请确认文档已完成索引。</p>
+              </div>
+            </template>
           </aside>
         </div>
       </div>

@@ -109,173 +109,176 @@ function formatIssueMessage(issue: GraphValidationIssue): string {
     @click.stop
   >
     <div class="graph-validation-panel__paper torn-panel">
-    <!-- 1. 检查中态（checking） -->
-    <template v-if="effectiveStatus === 'checking'">
-      <header class="check-head check-head--checking">
-        <div class="check-head__left">
-          <span class="check-badge check-badge--indigo" aria-hidden="true">
-            <svg class="check-spinner" viewBox="0 0 24 24" fill="none">
-              <circle
-                cx="12"
-                cy="12"
-                r="9"
-                stroke="currentColor"
-                stroke-opacity="0.22"
-                stroke-width="2.5"
-              />
-              <path
-                d="M21 12a9 9 0 0 0-9-9"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-              />
-            </svg>
-          </span>
-          <div>
-            <strong class="check-title">正在检查工作流...</strong>
-            <span class="check-sub">校验图结构与节点配置</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="check-close-btn editor-button--panel"
-          aria-label="关闭工作流检查"
-          @click.stop="emit('close')"
-        >
-          <AppIcon name="x" :size="14" />
-        </button>
-      </header>
-
-      <ul class="check-steps-list" aria-label="检查进度">
-        <li
-          v-for="(label, idx) in checkSteps"
-          :key="label"
-          class="check-step-item"
-          :class="{
-            'is-done': stepIndex > idx,
-            'is-active': stepIndex === idx,
-          }"
-        >
-          <span class="check-step-icon" aria-hidden="true">
-            <AppIcon v-if="stepIndex > idx" name="check" :size="11" />
-            <span v-else class="check-step-dot" />
-          </span>
-          <span>{{ label }}</span>
-        </li>
-      </ul>
-
-      <div class="check-progress-track" aria-hidden="true">
-        <div class="check-progress-bar" />
-      </div>
-    </template>
-
-    <!-- 2. 检查通过态（passed） -->
-    <template v-else-if="effectiveStatus === 'passed'">
-      <header class="check-head check-head--passed">
-        <div class="check-head__left">
-          <span class="check-badge check-badge--emerald">
-            <AppIcon name="check-circle" :size="16" />
-          </span>
-          <div>
-            <strong class="check-title">检查通过</strong>
-            <span class="check-sub graph-validation-panel__empty" role="status">
-              当前图结构通过静态检查{{ nodeCount ? `，共 ${nodeCount} 个节点可正常运行` : '' }}
+      <!-- 1. 检查中态（checking） -->
+      <template v-if="effectiveStatus === 'checking'">
+        <header class="check-head check-head--checking">
+          <div class="check-head__left">
+            <span class="check-badge check-badge--indigo" aria-hidden="true">
+              <svg class="check-spinner" viewBox="0 0 24 24" fill="none">
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="9"
+                  stroke="currentColor"
+                  stroke-opacity="0.22"
+                  stroke-width="2.5"
+                />
+                <path
+                  d="M21 12a9 9 0 0 0-9-9"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
+              </svg>
             </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="check-close-btn editor-button--panel"
-          aria-label="关闭工作流检查"
-          @click.stop="emit('close')"
-        >
-          <AppIcon name="x" :size="14" />
-        </button>
-      </header>
-
-      <footer class="check-footer">
-        <span class="check-footer__hint">工作流结构完整</span>
-        <button type="button" class="check-recheck-btn" @click="emit('recheck')">
-          <AppIcon name="refresh" :size="12" />
-          <span>重新检查</span>
-        </button>
-      </footer>
-    </template>
-
-    <!-- 3. 警告 / 错误态（issues） -->
-    <template v-else>
-      <header class="check-head" :class="hasErrors ? 'check-head--error' : 'check-head--warning'">
-        <div class="check-head__left">
-          <span class="check-badge" :class="hasErrors ? 'check-badge--rose' : 'check-badge--amber'">
-            <AppIcon name="alert" :size="16" />
-          </span>
-          <div>
-            <strong class="check-title">
-              {{
-                hasErrors
-                  ? `发现 ${errorCount + warningCount} 处待处理问题`
-                  : `发现 ${warningCount} 处风险提示`
-              }}
-            </strong>
-            <span class="check-sub graph-validation-panel__counts">
-              工作流检查 · {{ errorCount }} 错误 · {{ warningCount }} 警告
-            </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          class="check-close-btn editor-button--panel"
-          aria-label="关闭工作流检查"
-          @click.stop="emit('close')"
-        >
-          <AppIcon name="x" :size="14" />
-        </button>
-      </header>
-
-      <ul v-if="result.issues.length" class="check-issues-list graph-validation-panel__issues">
-        <li
-          v-for="(issue, index) in result.issues"
-          :key="`${issue.code}:${issue.edgeId ?? issue.nodeId ?? index}:${index}`"
-          class="check-issue-row"
-          :class="`graph-validation-panel__issue--${issue.severity}`"
-        >
-          <button
-            class="check-issue-btn graph-validation-panel__message"
-            type="button"
-            @click="emit('locate', issue)"
-          >
-            <div class="check-issue-top">
-              <span
-                class="check-issue-dot"
-                :style="{ backgroundColor: issueNodeMeta(issue).dotColor }"
-              />
-              <strong class="check-issue-node">{{ issueNodeMeta(issue).name }}</strong>
-              <span class="check-issue-locate">定位 →</span>
+            <div>
+              <strong class="check-title">正在检查工作流...</strong>
+              <span class="check-sub">校验图结构与节点配置</span>
             </div>
-            <p class="check-issue-msg">{{ formatIssueMessage(issue) }}</p>
-            <code class="check-issue-code sr-only">{{ issue.code }}</code>
-          </button>
-
+          </div>
           <button
-            v-if="canEdit && issue.edgeId"
-            class="check-remove-edge graph-validation-panel__remove"
             type="button"
-            :aria-label="`移除问题连线 ${issue.edgeId}`"
-            @click.stop="emit('removeEdge', issue.edgeId)"
+            class="check-close-btn editor-button--panel"
+            aria-label="关闭工作流检查"
+            @click.stop="emit('close')"
           >
-            移除连线
+            <AppIcon name="x" :size="14" />
           </button>
-        </li>
-      </ul>
+        </header>
 
-      <footer class="check-footer">
-        <span class="check-footer__hint">修复后可再次校验</span>
-        <button type="button" class="check-recheck-btn" @click="emit('recheck')">
-          <AppIcon name="refresh" :size="12" />
-          <span>重新检查</span>
-        </button>
-      </footer>
-    </template>
+        <ul class="check-steps-list" aria-label="检查进度">
+          <li
+            v-for="(label, idx) in checkSteps"
+            :key="label"
+            class="check-step-item"
+            :class="{
+              'is-done': stepIndex > idx,
+              'is-active': stepIndex === idx,
+            }"
+          >
+            <span class="check-step-icon" aria-hidden="true">
+              <AppIcon v-if="stepIndex > idx" name="check" :size="11" />
+              <span v-else class="check-step-dot" />
+            </span>
+            <span>{{ label }}</span>
+          </li>
+        </ul>
+
+        <div class="check-progress-track" aria-hidden="true">
+          <div class="check-progress-bar" />
+        </div>
+      </template>
+
+      <!-- 2. 检查通过态（passed） -->
+      <template v-else-if="effectiveStatus === 'passed'">
+        <header class="check-head check-head--passed">
+          <div class="check-head__left">
+            <span class="check-badge check-badge--emerald">
+              <AppIcon name="check-circle" :size="16" />
+            </span>
+            <div>
+              <strong class="check-title">检查通过</strong>
+              <span class="check-sub graph-validation-panel__empty" role="status">
+                当前图结构通过静态检查{{ nodeCount ? `，共 ${nodeCount} 个节点可正常运行` : '' }}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="check-close-btn editor-button--panel"
+            aria-label="关闭工作流检查"
+            @click.stop="emit('close')"
+          >
+            <AppIcon name="x" :size="14" />
+          </button>
+        </header>
+
+        <footer class="check-footer">
+          <span class="check-footer__hint">工作流结构完整</span>
+          <button type="button" class="check-recheck-btn" @click="emit('recheck')">
+            <AppIcon name="refresh" :size="12" />
+            <span>重新检查</span>
+          </button>
+        </footer>
+      </template>
+
+      <!-- 3. 警告 / 错误态（issues） -->
+      <template v-else>
+        <header class="check-head" :class="hasErrors ? 'check-head--error' : 'check-head--warning'">
+          <div class="check-head__left">
+            <span
+              class="check-badge"
+              :class="hasErrors ? 'check-badge--rose' : 'check-badge--amber'"
+            >
+              <AppIcon name="alert" :size="16" />
+            </span>
+            <div>
+              <strong class="check-title">
+                {{
+                  hasErrors
+                    ? `发现 ${errorCount + warningCount} 处待处理问题`
+                    : `发现 ${warningCount} 处风险提示`
+                }}
+              </strong>
+              <span class="check-sub graph-validation-panel__counts">
+                工作流检查 · {{ errorCount }} 错误 · {{ warningCount }} 警告
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="check-close-btn editor-button--panel"
+            aria-label="关闭工作流检查"
+            @click.stop="emit('close')"
+          >
+            <AppIcon name="x" :size="14" />
+          </button>
+        </header>
+
+        <ul v-if="result.issues.length" class="check-issues-list graph-validation-panel__issues">
+          <li
+            v-for="(issue, index) in result.issues"
+            :key="`${issue.code}:${issue.edgeId ?? issue.nodeId ?? index}:${index}`"
+            class="check-issue-row"
+            :class="`graph-validation-panel__issue--${issue.severity}`"
+          >
+            <button
+              class="check-issue-btn graph-validation-panel__message"
+              type="button"
+              @click="emit('locate', issue)"
+            >
+              <div class="check-issue-top">
+                <span
+                  class="check-issue-dot"
+                  :style="{ backgroundColor: issueNodeMeta(issue).dotColor }"
+                />
+                <strong class="check-issue-node">{{ issueNodeMeta(issue).name }}</strong>
+                <span class="check-issue-locate">定位 →</span>
+              </div>
+              <p class="check-issue-msg">{{ formatIssueMessage(issue) }}</p>
+              <code class="check-issue-code sr-only">{{ issue.code }}</code>
+            </button>
+
+            <button
+              v-if="canEdit && issue.edgeId"
+              class="check-remove-edge graph-validation-panel__remove"
+              type="button"
+              :aria-label="`移除问题连线 ${issue.edgeId}`"
+              @click.stop="emit('removeEdge', issue.edgeId)"
+            >
+              移除连线
+            </button>
+          </li>
+        </ul>
+
+        <footer class="check-footer">
+          <span class="check-footer__hint">修复后可再次校验</span>
+          <button type="button" class="check-recheck-btn" @click="emit('recheck')">
+            <AppIcon name="refresh" :size="12" />
+            <span>重新检查</span>
+          </button>
+        </footer>
+      </template>
     </div>
   </section>
 </template>

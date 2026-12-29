@@ -133,10 +133,7 @@ export interface ApiRequestOptions extends RequestInit {
   silentError?: boolean;
 }
 
-export async function apiFetch(
-  path: string,
-  options: ApiRequestOptions = {},
-): Promise<Response> {
+export async function apiFetch(path: string, options: ApiRequestOptions = {}): Promise<Response> {
   const { authenticated = true, silentError = false, ...requestOptions } = options;
   const method = (requestOptions.method ?? 'GET').toUpperCase();
   const sentToken = authenticated ? accessToken : null;
@@ -191,10 +188,7 @@ export async function apiFetch(
   return response;
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: ApiRequestOptions = {},
-): Promise<T> {
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const response = await apiFetch(path, options);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

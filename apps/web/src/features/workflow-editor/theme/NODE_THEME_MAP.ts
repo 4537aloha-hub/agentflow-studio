@@ -2,15 +2,7 @@ import type { AppIconName } from '@/components/ui/AppIcon.vue';
 import type { BadgeTone } from '@/components/ui/GeometricBadge.vue';
 
 export type NodeSemanticKind =
-  | 'start'
-  | 'llm'
-  | 'agent'
-  | 'condition'
-  | 'knowledge'
-  | 'http'
-  | 'template'
-  | 'end'
-  | 'legacy';
+  'start' | 'llm' | 'agent' | 'condition' | 'knowledge' | 'http' | 'template' | 'end' | 'legacy';
 
 export interface NodeThemeSpec {
   kind: NodeSemanticKind;
@@ -48,7 +40,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#E6F1ED',
     softBorder: '#C7DFD7',
     minimapColor: '#4E8C79',
-    headerTint: 'linear-gradient(135deg, rgba(61, 122, 104, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(61, 122, 104, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   llm: {
     kind: 'llm',
@@ -61,7 +54,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#EAEEF7',
     softBorder: '#CDD6EA',
     minimapColor: '#5668A3',
-    headerTint: 'linear-gradient(135deg, rgba(70, 86, 140, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(70, 86, 140, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   agent: {
     kind: 'agent',
@@ -74,7 +68,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#E7EFF7',
     softBorder: '#C7D9EB',
     minimapColor: '#4674A3',
-    headerTint: 'linear-gradient(135deg, rgba(54, 97, 142, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(54, 97, 142, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   condition: {
     kind: 'condition',
@@ -87,7 +82,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#F7F0E1',
     softBorder: '#E5D6B5',
     minimapColor: '#C4943B',
-    headerTint: 'linear-gradient(135deg, rgba(181, 132, 42, 0.11) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(181, 132, 42, 0.11) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   knowledge: {
     kind: 'knowledge',
@@ -100,7 +96,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#EFEBF2',
     softBorder: '#D8CEE0',
     minimapColor: '#816D8F',
-    headerTint: 'linear-gradient(135deg, rgba(110, 91, 123, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(110, 91, 123, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   http: {
     kind: 'http',
@@ -113,7 +110,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#F7EAE6',
     softBorder: '#E7CCC4',
     minimapColor: '#C96E54',
-    headerTint: 'linear-gradient(135deg, rgba(184, 93, 67, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(184, 93, 67, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   template: {
     kind: 'template',
@@ -126,7 +124,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#EAEFF2',
     softBorder: '#CCD7DD',
     minimapColor: '#667F8D',
-    headerTint: 'linear-gradient(135deg, rgba(83, 107, 120, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(83, 107, 120, 0.1) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   end: {
     kind: 'end',
@@ -139,7 +138,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#ECEAE6',
     softBorder: '#D4D0C9',
     minimapColor: '#5D5954',
-    headerTint: 'linear-gradient(135deg, rgba(74, 71, 67, 0.09) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(74, 71, 67, 0.09) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
   legacy: {
     kind: 'legacy',
@@ -152,7 +152,8 @@ export const NODE_THEME_MAP: Record<NodeSemanticKind, NodeThemeSpec> = {
     softBg: '#F0EEE9',
     softBorder: '#DCD8D0',
     minimapColor: '#8B857D',
-    headerTint: 'linear-gradient(135deg, rgba(120, 114, 107, 0.08) 0%, rgba(250, 248, 243, 0.96) 100%)',
+    headerTint:
+      'linear-gradient(135deg, rgba(120, 114, 107, 0.08) 0%, rgba(250, 248, 243, 0.96) 100%)',
   },
 };
 

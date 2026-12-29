@@ -114,7 +114,10 @@ export class DatasetsService {
       this.database.client.dataset.count({ where }),
     ]);
 
-    const refMap = await this.activeWorkflowReferenceMap(workspaceId, items.map((item) => item.id));
+    const refMap = await this.activeWorkflowReferenceMap(
+      workspaceId,
+      items.map((item) => item.id),
+    );
     return {
       items: items.map((item) => this.datasetView(item, refMap.get(item.id) ?? [])),
       page: query.page,

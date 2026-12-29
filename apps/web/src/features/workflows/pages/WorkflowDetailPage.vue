@@ -224,7 +224,9 @@ async function archive() {
           </div>
           <div class="detail-stat-slot">
             <span class="detail-stat-slot__label">节点 / 连线</span>
-            <strong class="detail-stat-slot__val">{{ nodeCount }} 节点 · {{ edgeCount }} 连线</strong>
+            <strong class="detail-stat-slot__val"
+              >{{ nodeCount }} 节点 · {{ edgeCount }} 连线</strong
+            >
           </div>
           <div class="detail-stat-slot">
             <span class="detail-stat-slot__label">最近修改</span>
@@ -236,12 +238,7 @@ async function archive() {
           <div class="detail-form__fields">
             <label class="detail-field">
               <span>名称</span>
-              <input
-                v-model="name"
-                type="text"
-                maxlength="160"
-                :disabled="!canWrite"
-              />
+              <input v-model="name" type="text" maxlength="160" :disabled="!canWrite" />
             </label>
 
             <label class="detail-field">
@@ -257,7 +254,8 @@ async function archive() {
           </div>
 
           <p class="detail-meta-time">
-            创建于 {{ formatTime(workflow.createdAt) }} · 最近修改 {{ formatTime(workflow.updatedAt) }}
+            创建于 {{ formatTime(workflow.createdAt) }} · 最近修改
+            {{ formatTime(workflow.updatedAt) }}
           </p>
 
           <p v-if="actionError" class="detail-feedback detail-feedback--err" role="alert">
@@ -266,12 +264,7 @@ async function archive() {
           <p v-if="!canWrite" class="detail-meta-time">当前工作空间角色为只读，无法修改工作流。</p>
 
           <footer class="detail-form__foot">
-            <button
-              class="detail-archive-btn"
-              type="button"
-              :disabled="!canWrite"
-              @click="archive"
-            >
+            <button class="detail-archive-btn" type="button" :disabled="!canWrite" @click="archive">
               归档工作流
             </button>
 
@@ -279,11 +272,7 @@ async function archive() {
               <span v-if="detailsMessage" class="detail-feedback detail-feedback--ok" role="status">
                 {{ detailsMessage }}
               </span>
-              <button
-                class="detail-save-btn"
-                type="submit"
-                :disabled="!canWrite || savingDetails"
-              >
+              <button class="detail-save-btn" type="submit" :disabled="!canWrite || savingDetails">
                 {{ savingDetails ? '保存中…' : '保存信息' }}
               </button>
             </div>

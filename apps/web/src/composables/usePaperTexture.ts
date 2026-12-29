@@ -22,7 +22,7 @@ export function generateCrumpledPaperDataUrl(size = 360): string {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
-  let ctx: CanvasRenderingContext2D | null = null;
+  let ctx: CanvasRenderingContext2D | null;
   try {
     ctx = canvas.getContext('2d');
   } catch {

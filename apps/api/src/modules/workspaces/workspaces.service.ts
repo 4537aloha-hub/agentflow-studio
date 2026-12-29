@@ -89,6 +89,7 @@ export class WorkspacesService {
     if (!membership || membership.workspace.deletedAt)
       throw new NotFoundException({ code: 'WORKSPACE_NOT_FOUND', message: '找不到工作空间。' });
     const { deletedAt: _deletedAt, ...workspace } = membership.workspace;
+    void _deletedAt;
     return { ...workspace, role: membership.role };
   }
 
@@ -329,7 +330,10 @@ export class WorkspacesService {
       },
     });
     if (!invite || invite.workspace.deletedAt) {
-      throw new NotFoundException({ code: 'INVITE_NOT_FOUND', message: '邀请链接不存在或已失效。' });
+      throw new NotFoundException({
+        code: 'INVITE_NOT_FOUND',
+        message: '邀请链接不存在或已失效。',
+      });
     }
     const now = new Date();
     const status = invite.revokedAt
@@ -365,13 +369,19 @@ export class WorkspacesService {
         },
       });
       if (!invite || invite.workspace.deletedAt) {
-        throw new NotFoundException({ code: 'INVITE_NOT_FOUND', message: '邀请链接不存在或已失效。' });
+        throw new NotFoundException({
+          code: 'INVITE_NOT_FOUND',
+          message: '邀请链接不存在或已失效。',
+        });
       }
       if (invite.revokedAt) {
         throw new ConflictException({ code: 'INVITE_REVOKED', message: '该邀请链接已被撤销。' });
       }
       if (invite.acceptedAt) {
-        throw new ConflictException({ code: 'INVITE_ALREADY_USED', message: '该邀请链接已被使用。' });
+        throw new ConflictException({
+          code: 'INVITE_ALREADY_USED',
+          message: '该邀请链接已被使用。',
+        });
       }
       if (invite.expiresAt <= new Date()) {
         throw new ConflictException({ code: 'INVITE_EXPIRED', message: '该邀请链接已过期。' });
@@ -393,6 +403,7 @@ export class WorkspacesService {
         data: { acceptedAt: new Date() },
       });
       const { deletedAt: _deletedAt, ...workspace } = invite.workspace;
+      void _deletedAt;
       return { ...workspace, role };
     });
   }

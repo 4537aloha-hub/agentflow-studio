@@ -40,7 +40,10 @@ const showPublish = computed(() => props.section === 'all' || props.section === 
 const showSecurity = computed(() => props.section === 'all' || props.section === 'security');
 const advancedOpen = ref(false);
 
-function formatAuditStatus(statusCode: number, outcome: string): { label: string; tone: 'ok' | 'bad' | 'muted' } {
+function formatAuditStatus(
+  statusCode: number,
+  outcome: string,
+): { label: string; tone: 'ok' | 'bad' | 'muted' } {
   const ok = statusCode >= 200 && statusCode < 300;
   const text = ok
     ? `${statusCode} 成功`
@@ -337,7 +340,8 @@ function formatTime(iso: string | null): string {
     <div v-else-if="!versions.length" class="torn-card-wrap">
       <section class="webapp-card torn-card">
         <p class="webapp-empty">
-          当前工作流尚无不可变发布版本。请先在「版本快照与 Diff」中发布首个不可变版本（v1），再配置独立 WebApp。
+          当前工作流尚无不可变发布版本。请先在「版本快照与
+          Diff」中发布首个不可变版本（v1），再配置独立 WebApp。
         </p>
       </section>
     </div>
@@ -353,15 +357,15 @@ function formatTime(iso: string | null): string {
               </span>
               <strong class="webapp-status-bar__name">{{ config.name }}</strong>
               <span class="webapp-ver-stamp">v{{ config.versionNumber }}</span>
-              <span :class="config.available ? 'status-dot status-dot--ok' : 'status-dot status-dot--bad'">
+              <span
+                :class="
+                  config.available ? 'status-dot status-dot--ok' : 'status-dot status-dot--bad'
+                "
+              >
                 {{ config.available ? '对外服务中' : '已停用' }}
               </span>
               <div class="webapp-status-bar__switch">
-                <TactileSwitch
-                  v-model="enabled"
-                  :disabled="!canWrite || saving"
-                  label="对外服务"
-                />
+                <TactileSwitch v-model="enabled" :disabled="!canWrite || saving" label="对外服务" />
               </div>
             </div>
             <div class="webapp-status-bar__actions">
@@ -554,7 +558,11 @@ function formatTime(iso: string | null): string {
                         :disabled="!canWrite"
                       />
                       <div class="required-check">
-                        <TactileSwitch v-model="field.required" :disabled="!canWrite" label="必填" />
+                        <TactileSwitch
+                          v-model="field.required"
+                          :disabled="!canWrite"
+                          label="必填"
+                        />
                       </div>
                       <button
                         v-if="canWrite"
@@ -668,7 +676,13 @@ function formatTime(iso: string | null): string {
                         <code>{{ token.tokenPrefix }}…</code>
                       </td>
                       <td>
-                        <span :class="token.revokedAt ? 'audit-stamp audit-stamp--bad' : 'audit-stamp audit-stamp--ok'">
+                        <span
+                          :class="
+                            token.revokedAt
+                              ? 'audit-stamp audit-stamp--bad'
+                              : 'audit-stamp audit-stamp--ok'
+                          "
+                        >
                           {{ token.revokedAt ? '已吊销' : '有效' }}
                         </span>
                       </td>
@@ -724,7 +738,9 @@ function formatTime(iso: string | null): string {
                         </span>
                       </td>
                       <td>
-                        <code v-if="audit.errorCode" class="audit-err-code">{{ audit.errorCode }}</code>
+                        <code v-if="audit.errorCode" class="audit-err-code">{{
+                          audit.errorCode
+                        }}</code>
                       </td>
                       <td>
                         <code v-if="audit.traceId">{{ audit.traceId.slice(0, 12) }}…</code>

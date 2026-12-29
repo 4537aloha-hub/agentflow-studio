@@ -356,7 +356,9 @@ defineExpose({ reload: loadVersions });
         <p v-if="actionError" class="versions-feedback versions-feedback--error" role="alert">
           {{ actionError }}
         </p>
-        <p v-if="error" class="versions-feedback versions-feedback--error" role="alert">{{ error }}</p>
+        <p v-if="error" class="versions-feedback versions-feedback--error" role="alert">
+          {{ error }}
+        </p>
 
         <p v-if="loading" class="content-meta">正在加载版本历史…</p>
         <p v-else-if="!versions.length" class="content-meta">
@@ -385,7 +387,8 @@ defineExpose({ reload: loadVersions });
                 </td>
                 <td>
                   <span class="version-summary-line">
-                    {{ item.nodeCount }} 节点 · {{ item.edgeCount }} 连线 · {{ item.runCount }} 次运行
+                    {{ item.nodeCount }} 节点 · {{ item.edgeCount }} 连线 ·
+                    {{ item.runCount }} 次运行
                   </span>
                 </td>
                 <td>
@@ -501,163 +504,167 @@ defineExpose({ reload: loadVersions });
           </div>
         </div>
 
-      <p v-if="diffLoading" class="content-meta">正在计算结构差异…</p>
-      <p v-else-if="diffError" class="versions-feedback versions-feedback--error" role="alert">
-        {{ diffError }}
-      </p>
-      <template v-else-if="diffResult">
-        <div class="diff-summary-pills">
-          <span class="diff-pill"> {{ diffResult.from.label }} → {{ diffResult.to.label }} </span>
-          <span class="diff-pill diff-pill--added">
-            +{{ diffResult.diff.summary.nodesAdded }} 节点
-          </span>
-          <span class="diff-pill diff-pill--removed">
-            -{{ diffResult.diff.summary.nodesRemoved }} 节点
-          </span>
-          <span class="diff-pill diff-pill--changed">
-            ~{{ diffResult.diff.summary.nodesModified }} 节点配置
-          </span>
-          <span class="diff-pill">
-            连线 +{{ diffResult.diff.summary.edgesAdded }} / -{{
-              diffResult.diff.summary.edgesRemoved
-            }}
-            / ~{{ diffResult.diff.summary.edgesModified }}
-          </span>
-        </div>
-
-        <p v-if="!diffResult.diff.hasChanges" class="content-meta">
-          两个快照在节点、连线、参数和运行设置上完全一致，无结构差异。
+        <p v-if="diffLoading" class="content-meta">正在计算结构差异…</p>
+        <p v-else-if="diffError" class="versions-feedback versions-feedback--error" role="alert">
+          {{ diffError }}
         </p>
+        <template v-else-if="diffResult">
+          <div class="diff-summary-pills">
+            <span class="diff-pill"> {{ diffResult.from.label }} → {{ diffResult.to.label }} </span>
+            <span class="diff-pill diff-pill--added">
+              +{{ diffResult.diff.summary.nodesAdded }} 节点
+            </span>
+            <span class="diff-pill diff-pill--removed">
+              -{{ diffResult.diff.summary.nodesRemoved }} 节点
+            </span>
+            <span class="diff-pill diff-pill--changed">
+              ~{{ diffResult.diff.summary.nodesModified }} 节点配置
+            </span>
+            <span class="diff-pill">
+              连线 +{{ diffResult.diff.summary.edgesAdded }} / -{{
+                diffResult.diff.summary.edgesRemoved
+              }}
+              / ~{{ diffResult.diff.summary.edgesModified }}
+            </span>
+          </div>
 
-        <div v-else class="diff-sections">
-          <div
-            v-if="
-              diffResult.diff.nodes.added.length ||
-              diffResult.diff.nodes.removed.length ||
-              diffResult.diff.nodes.modified.length
-            "
-            class="diff-section"
-          >
-            <h4>节点变更</h4>
-            <ul class="diff-list">
-              <li
-                v-for="node in diffResult.diff.nodes.added"
-                :key="`add-${node.nodeId}`"
-                class="diff-item diff-item--added"
-              >
-                <strong>[新增节点] {{ node.name }}（{{ node.nodeId }} · {{ node.type }}）</strong>
-              </li>
-              <li
-                v-for="node in diffResult.diff.nodes.removed"
-                :key="`rem-${node.nodeId}`"
-                class="diff-item diff-item--removed"
-              >
-                <strong>[删除节点] {{ node.name }}（{{ node.nodeId }} · {{ node.type }}）</strong>
-              </li>
-              <li
-                v-for="node in diffResult.diff.nodes.modified"
-                :key="`mod-${node.nodeId}`"
-                class="diff-item diff-item--changed"
-              >
-                <strong>[修改节点] {{ node.name }}（{{ node.nodeId }}）</strong>
-                <p v-if="node.beforeType !== node.afterType" class="content-meta">
-                  类型：{{ node.beforeType }} → {{ node.afterType }}
-                </p>
-                <p
-                  v-if="node.beforeDefinitionVersion !== node.afterDefinitionVersion"
-                  class="content-meta"
+          <p v-if="!diffResult.diff.hasChanges" class="content-meta">
+            两个快照在节点、连线、参数和运行设置上完全一致，无结构差异。
+          </p>
+
+          <div v-else class="diff-sections">
+            <div
+              v-if="
+                diffResult.diff.nodes.added.length ||
+                diffResult.diff.nodes.removed.length ||
+                diffResult.diff.nodes.modified.length
+              "
+              class="diff-section"
+            >
+              <h4>节点变更</h4>
+              <ul class="diff-list">
+                <li
+                  v-for="node in diffResult.diff.nodes.added"
+                  :key="`add-${node.nodeId}`"
+                  class="diff-item diff-item--added"
                 >
-                  定义版本：v{{ node.beforeDefinitionVersion }} → v{{ node.afterDefinitionVersion }}
-                </p>
-                <ul v-if="node.configChanges.length" class="diff-config-list">
-                  <li v-for="field in node.configChanges" :key="field.key">
-                    <code>{{ field.key }}</code>
-                    <span v-if="field.kind === 'added'">
-                      新增：<code>{{ JSON.stringify(field.after) }}</code>
-                    </span>
-                    <span v-else-if="field.kind === 'removed'">
-                      移除：<code>{{ JSON.stringify(field.before) }}</code>
-                    </span>
-                    <span v-else>
-                      <code>{{ JSON.stringify(field.before) }}</code> →
-                      <code>{{ JSON.stringify(field.after) }}</code>
-                    </span>
-                  </li>
-                </ul>
-              </li>
-            </ul>
-          </div>
+                  <strong>[新增节点] {{ node.name }}（{{ node.nodeId }} · {{ node.type }}）</strong>
+                </li>
+                <li
+                  v-for="node in diffResult.diff.nodes.removed"
+                  :key="`rem-${node.nodeId}`"
+                  class="diff-item diff-item--removed"
+                >
+                  <strong>[删除节点] {{ node.name }}（{{ node.nodeId }} · {{ node.type }}）</strong>
+                </li>
+                <li
+                  v-for="node in diffResult.diff.nodes.modified"
+                  :key="`mod-${node.nodeId}`"
+                  class="diff-item diff-item--changed"
+                >
+                  <strong>[修改节点] {{ node.name }}（{{ node.nodeId }}）</strong>
+                  <p v-if="node.beforeType !== node.afterType" class="content-meta">
+                    类型：{{ node.beforeType }} → {{ node.afterType }}
+                  </p>
+                  <p
+                    v-if="node.beforeDefinitionVersion !== node.afterDefinitionVersion"
+                    class="content-meta"
+                  >
+                    定义版本：v{{ node.beforeDefinitionVersion }} → v{{
+                      node.afterDefinitionVersion
+                    }}
+                  </p>
+                  <ul v-if="node.configChanges.length" class="diff-config-list">
+                    <li v-for="field in node.configChanges" :key="field.key">
+                      <code>{{ field.key }}</code>
+                      <span v-if="field.kind === 'added'">
+                        新增：<code>{{ JSON.stringify(field.after) }}</code>
+                      </span>
+                      <span v-else-if="field.kind === 'removed'">
+                        移除：<code>{{ JSON.stringify(field.before) }}</code>
+                      </span>
+                      <span v-else>
+                        <code>{{ JSON.stringify(field.before) }}</code> →
+                        <code>{{ JSON.stringify(field.after) }}</code>
+                      </span>
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </div>
 
-          <div
-            v-if="
-              diffResult.diff.edges.added.length ||
-              diffResult.diff.edges.removed.length ||
-              diffResult.diff.edges.modified.length
-            "
-            class="diff-section"
-          >
-            <h4>连线变更</h4>
-            <ul class="diff-list">
-              <li
-                v-for="edge in diffResult.diff.edges.added"
-                :key="`eadd-${edge.id}`"
-                class="diff-item diff-item--added"
-              >
-                [新增连线] {{ edge.source }}:{{ edge.sourcePort }} → {{ edge.target }}:{{
-                  edge.targetPort
-                }}
-              </li>
-              <li
-                v-for="edge in diffResult.diff.edges.removed"
-                :key="`erem-${edge.id}`"
-                class="diff-item diff-item--removed"
-              >
-                [删除连线] {{ edge.source }}:{{ edge.sourcePort }} → {{ edge.target }}:{{
-                  edge.targetPort
-                }}
-              </li>
-              <li
-                v-for="edge in diffResult.diff.edges.modified"
-                :key="`emod-${edge.edgeId}`"
-                class="diff-item diff-item--changed"
-              >
-                [修改连线 {{ edge.edgeId }}] {{ edge.before.source }}:{{ edge.before.sourcePort }} →
-                {{ edge.before.target }}:{{ edge.before.targetPort }} 改为
-                {{ edge.after.source }}:{{ edge.after.sourcePort }} → {{ edge.after.target }}:{{
-                  edge.after.targetPort
-                }}
-              </li>
-            </ul>
-          </div>
+            <div
+              v-if="
+                diffResult.diff.edges.added.length ||
+                diffResult.diff.edges.removed.length ||
+                diffResult.diff.edges.modified.length
+              "
+              class="diff-section"
+            >
+              <h4>连线变更</h4>
+              <ul class="diff-list">
+                <li
+                  v-for="edge in diffResult.diff.edges.added"
+                  :key="`eadd-${edge.id}`"
+                  class="diff-item diff-item--added"
+                >
+                  [新增连线] {{ edge.source }}:{{ edge.sourcePort }} → {{ edge.target }}:{{
+                    edge.targetPort
+                  }}
+                </li>
+                <li
+                  v-for="edge in diffResult.diff.edges.removed"
+                  :key="`erem-${edge.id}`"
+                  class="diff-item diff-item--removed"
+                >
+                  [删除连线] {{ edge.source }}:{{ edge.sourcePort }} → {{ edge.target }}:{{
+                    edge.targetPort
+                  }}
+                </li>
+                <li
+                  v-for="edge in diffResult.diff.edges.modified"
+                  :key="`emod-${edge.edgeId}`"
+                  class="diff-item diff-item--changed"
+                >
+                  [修改连线 {{ edge.edgeId }}] {{ edge.before.source }}:{{
+                    edge.before.sourcePort
+                  }}
+                  → {{ edge.before.target }}:{{ edge.before.targetPort }} 改为
+                  {{ edge.after.source }}:{{ edge.after.sourcePort }} → {{ edge.after.target }}:{{
+                    edge.after.targetPort
+                  }}
+                </li>
+              </ul>
+            </div>
 
-          <div
-            v-if="
-              diffResult.diff.inputsChanged ||
-              diffResult.diff.outputsChanged ||
-              diffResult.diff.settingsChanges.length
-            "
-            class="diff-section"
-          >
-            <h4>契约与运行设置变更</h4>
-            <ul class="diff-list">
-              <li v-if="diffResult.diff.inputsChanged" class="diff-item diff-item--changed">
-                输入 Schema（inputs）已变更
-              </li>
-              <li v-if="diffResult.diff.outputsChanged" class="diff-item diff-item--changed">
-                输出 Schema（outputs）已变更
-              </li>
-              <li
-                v-for="setting in diffResult.diff.settingsChanges"
-                :key="setting.key"
-                class="diff-item diff-item--changed"
-              >
-                <code>settings.{{ setting.key }}</code
-                >：{{ setting.before }} → {{ setting.after }}
-              </li>
-            </ul>
+            <div
+              v-if="
+                diffResult.diff.inputsChanged ||
+                diffResult.diff.outputsChanged ||
+                diffResult.diff.settingsChanges.length
+              "
+              class="diff-section"
+            >
+              <h4>契约与运行设置变更</h4>
+              <ul class="diff-list">
+                <li v-if="diffResult.diff.inputsChanged" class="diff-item diff-item--changed">
+                  输入 Schema（inputs）已变更
+                </li>
+                <li v-if="diffResult.diff.outputsChanged" class="diff-item diff-item--changed">
+                  输出 Schema（outputs）已变更
+                </li>
+                <li
+                  v-for="setting in diffResult.diff.settingsChanges"
+                  :key="setting.key"
+                  class="diff-item diff-item--changed"
+                >
+                  <code>settings.{{ setting.key }}</code
+                  >：{{ setting.before }} → {{ setting.after }}
+                </li>
+              </ul>
+            </div>
           </div>
-        </div>
-      </template>
+        </template>
       </section>
     </div>
 

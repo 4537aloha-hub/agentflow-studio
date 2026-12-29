@@ -1161,16 +1161,48 @@ withDefaults(
       <path d="m3 3 18 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
     </template>
     <template v-else-if="name === 'bot'">
-      <path d="M12 8V4H8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-      <rect width="16" height="12" x="4" y="8" rx="2" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
-      <path d="M2 14h2M20 14h2M15 13v2M9 13v2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      <path
+        d="M12 8V4H8"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+      <rect
+        width="16"
+        height="12"
+        x="4"
+        y="8"
+        rx="2"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linejoin="round"
+      />
+      <path
+        d="M2 14h2M20 14h2M15 13v2M9 13v2"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
     </template>
     <template v-else-if="name === 'compass'">
       <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.75" />
-      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" />
+      <polygon
+        points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linejoin="round"
+      />
     </template>
     <template v-else-if="name === 'message-square'">
-      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+      <path
+        d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
     </template>
   </svg>
 </template>
