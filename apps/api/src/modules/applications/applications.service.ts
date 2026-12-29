@@ -41,7 +41,11 @@ export class ApplicationsService {
         take: query.pageSize,
         select: {
           ...applicationSummarySelect,
-          _count: { select: { workflows: { where: { status: { not: 'archived' } } } } },
+          _count: {
+            select: {
+              workflows: { where: { deletedAt: null, status: { not: 'archived' } } },
+            },
+          },
         },
       }),
       this.database.client.application.count({ where }),
@@ -140,7 +144,7 @@ export class ApplicationsService {
           select: applicationSummarySelect,
         });
       const activeWorkflows = await transaction.workflow.count({
-        where: { applicationId, workspaceId, status: { not: 'archived' } },
+        where: { applicationId, workspaceId, deletedAt: null, status: { not: 'archived' } },
       });
       if (activeWorkflows)
         throw new ConflictException({
@@ -159,10 +163,20 @@ export class ApplicationsService {
       await this.database.client.$transaction([
         this.database.client.application.count({ where: { workspaceId, archivedAt: null } }),
         this.database.client.workflow.count({
-          where: { workspaceId, status: { not: 'archived' }, application: { archivedAt: null } },
+          where: {
+            workspaceId,
+            deletedAt: null,
+            status: { not: 'archived' },
+            application: { archivedAt: null },
+          },
         }),
         this.database.client.workflow.findMany({
-          where: { workspaceId, status: { not: 'archived' }, application: { archivedAt: null } },
+          where: {
+            workspaceId,
+            deletedAt: null,
+            status: { not: 'archived' },
+            application: { archivedAt: null },
+          },
           orderBy: { updatedAt: 'desc' },
           take: 3,
           select: {

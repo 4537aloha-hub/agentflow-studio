@@ -30,7 +30,7 @@ const navigationGroups = [
     items: [
       { label: '工作台', mark: '工', to: '/', available: true },
       { label: 'AI 应用', mark: 'AI', to: '/applications', available: true },
-      { label: '工作流', mark: '流', to: '/workflows', available: true },
+      { label: '工作室', mark: '流', to: '/', available: true },
       { label: 'Agent 会话', mark: 'AG', to: '/agent', available: true },
       { label: '知识库', mark: '库', to: '/knowledge', available: true },
     ],

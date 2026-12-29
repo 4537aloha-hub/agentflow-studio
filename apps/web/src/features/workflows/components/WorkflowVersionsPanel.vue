@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import { ElDialog, ElMessage, ElMessageBox } from 'element-plus';
+import { ElDialog, ElMessage } from 'element-plus';
 import {
   diffWorkflowVersions,
   getWorkflowVersion,
@@ -14,17 +14,32 @@ import type {
   WorkflowVersionSummary,
 } from '@/api/content';
 import { ApiError } from '@/api/http';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import TactileSelect from '@/components/ui/TactileSelect.vue';
+import type { TactileSelectOption } from '@/components/ui/TactileSelect.vue';
+import { useConfirm } from '@/composables/useConfirm';
 
-const props = defineProps<{
-  workspaceId: string;
-  workflowId: string;
-  draftRevision: number;
-  canWrite: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    workspaceId: string;
+    workflowId: string;
+    draftRevision: number;
+    canWrite: boolean;
+    compact?: boolean;
+    initialVersion?: string | undefined;
+  }>(),
+  {
+    compact: false,
+    initialVersion: undefined,
+  },
+);
+
+const { confirm } = useConfirm();
 
 const emit = defineEmits<{
   published: [version: WorkflowVersionDetail];
   rolledBack: [result: { mode: 'draft' | 'publish'; targetVersionNumber: number }];
+  inspect: [versionNumber: number];
 }>();
 
 const versions = shallowRef<WorkflowVersionSummary[]>([]);
@@ -47,8 +62,18 @@ const snapshotError = ref('');
 const snapshotDetail = shallowRef<WorkflowVersionDetail | null>(null);
 
 const rollbackBusyId = ref<string | null>(null);
+const openMenuVersionId = ref<string | null>(null);
 let listRequestId = 0;
 let diffRequestId = 0;
+let initialVersionOpened = '';
+
+function toggleRowMenu(versionId: string) {
+  openMenuVersionId.value = openMenuVersionId.value === versionId ? null : versionId;
+}
+
+function closeRowMenu() {
+  openMenuVersionId.value = null;
+}
 
 function formatJson(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -73,6 +98,17 @@ async function loadVersions() {
       }
       if (diffTo.value !== 'draft' && !page.items.some((item) => item.id === diffTo.value)) {
         diffTo.value = 'draft';
+      }
+      const targetTag = props.initialVersion?.trim().toLowerCase();
+      if (!props.compact && targetTag && targetTag !== initialVersionOpened) {
+        const matched = page.items.find(
+          (item) => `v${item.versionNumber}` === targetTag || item.id === props.initialVersion,
+        );
+        if (matched) {
+          initialVersionOpened = targetTag;
+          diffFrom.value = matched.id;
+          void openSnapshot(matched.id);
+        }
       }
     } else {
       diffFrom.value = '';
@@ -166,17 +202,16 @@ async function handleRollback(version: WorkflowVersionSummary, mode: 'draft' | '
   const title = mode === 'publish' ? '回滚并发布为新版本' : '回滚到草稿';
   const prompt =
     mode === 'publish'
-      ? `将使用不可变快照 v${version.versionNumber} 更新草稿并发布为一个全新的递增版本（v${(versions.value[0]?.versionNumber ?? version.versionNumber) + 1}），历史版本均保持不可变且不会丢失。是否继续？`
-      : `将使用不可变快照 v${version.versionNumber} 覆盖当前草稿并递增草稿修订号，历史发布版本均保持不可变。是否继续？`;
-  try {
-    await ElMessageBox.confirm(prompt, title, {
-      confirmButtonText: '确认回滚',
-      cancelButtonText: '取消',
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
+      ? `将使用历史版本 v${version.versionNumber} 更新草稿并发布为新版本（v${(versions.value[0]?.versionNumber ?? version.versionNumber) + 1}），原有历史版本均完整保留。是否继续？`
+      : `将使用历史版本 v${version.versionNumber} 覆盖当前草稿，历史发布版本不会受影响。是否继续？`;
+  const ok = await confirm({
+    title,
+    message: prompt,
+    confirmText: '确认回滚',
+    cancelText: '取消',
+    type: 'warning',
+  });
+  if (!ok) return;
   rollbackBusyId.value = version.id;
   actionError.value = '';
   actionFeedback.value = '';
@@ -212,34 +247,23 @@ defineExpose({ reload: loadVersions });
 </script>
 
 <template>
-  <section class="content-panel versions-panel" aria-label="不可变发布版本与结构 Diff">
-    <div class="panel-heading">
-      <div>
-        <h2>发布版本与回滚历史</h2>
-        <p>
-          共 {{ total }} 个不可变发布版本 · 当前草稿修订
-          {{ draftRevision }}（运行发布版本时不受后续草稿改动影响）
-        </p>
+  <!-- 抽屉紧凑模式（无外层框，直接平铺） -->
+  <section v-if="compact" class="compact-versions" aria-label="已发布版本列表">
+    <div v-if="versions.length > 0" class="compact-versions__head">
+      <div class="compact-versions__title">
+        <span>已发布版本</span>
+        <span class="compact-count-pill tabular-nums">{{ total }}</span>
       </div>
-      <div class="panel-actions">
-        <button
-          class="button button--secondary"
-          type="button"
-          :disabled="loading"
-          @click="loadVersions"
-        >
-          刷新版本
-        </button>
-        <button
-          v-if="canWrite"
-          class="button button--primary"
-          type="button"
-          :disabled="publishing"
-          @click="handlePublish"
-        >
-          {{ publishing ? '正在发布…' : `发布当前草稿（修订 ${draftRevision}）` }}
-        </button>
-      </div>
+      <button
+        type="button"
+        class="compact-refresh-btn"
+        :disabled="loading"
+        title="刷新版本列表"
+        aria-label="刷新版本"
+        @click="loadVersions"
+      >
+        <AppIcon name="refresh" :size="14" />
+      </button>
     </div>
 
     <p v-if="actionFeedback" class="versions-feedback versions-feedback--ok" role="status">
@@ -250,109 +274,232 @@ defineExpose({ reload: loadVersions });
     </p>
     <p v-if="error" class="versions-feedback versions-feedback--error" role="alert">{{ error }}</p>
 
-    <p v-if="loading" class="content-meta">正在加载版本历史…</p>
-    <p v-else-if="!versions.length" class="content-meta">
-      尚无已发布版本。完成工作流校验后点击“发布当前草稿”即可生成首个不可变快照 v1。
-    </p>
+    <p v-if="loading" class="compact-loading">正在加载版本历史…</p>
 
-    <div v-else class="versions-table-wrap">
-      <table class="workflow-table">
-        <thead>
-          <tr>
-            <th>版本</th>
-            <th>快照摘要</th>
-            <th>发布信息</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in versions" :key="item.id">
-            <td>
-              <strong>v{{ item.versionNumber }}</strong>
-              <small>Schema {{ item.schemaVersion }}</small>
-            </td>
-            <td>
-              <code :title="item.definitionHash">{{ item.definitionHash.slice(0, 12) }}…</code>
-              <small>
-                {{ item.nodeCount }} 节点 · {{ item.edgeCount }} 连线 · {{ item.runCount }} 次运行
-              </small>
-            </td>
-            <td>
-              <span>{{ item.createdBy.displayName || item.createdBy.email }}</span>
-              <small>{{ formatTime(item.publishedAt) }}</small>
-            </td>
-            <td>
-              <div class="version-row-actions">
-                <button
-                  class="button button--secondary"
-                  type="button"
-                  @click="openSnapshot(item.id)"
-                >
-                  查看快照
-                </button>
-                <button
-                  class="button button--secondary"
-                  type="button"
-                  @click="
-                    diffFrom = item.id;
-                    diffTo = 'draft';
-                  "
-                >
-                  与草稿对比
-                </button>
-                <template v-if="canWrite">
-                  <button
-                    class="button button--secondary"
-                    type="button"
-                    :disabled="rollbackBusyId !== null"
-                    @click="handleRollback(item, 'draft')"
-                  >
-                    回滚到草稿
-                  </button>
-                  <button
-                    class="button button--secondary"
-                    type="button"
-                    :disabled="rollbackBusyId !== null"
-                    @click="handleRollback(item, 'publish')"
-                  >
-                    回滚并发布新版本
-                  </button>
-                </template>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div v-else-if="!versions.length" class="compact-empty">
+      <span class="compact-empty__badge">
+        <AppIcon name="history" :size="20" />
+      </span>
+      <strong>还没有已发布版本</strong>
+      <p>
+        点击画布右上角 <span class="compact-empty__em">「发布」</span> 按钮，即可生成首个正式版本 v1
+      </p>
     </div>
 
-    <div v-if="versions.length" class="version-diff-box" aria-label="版本结构 Diff 对比">
-      <div class="version-diff-box__header">
-        <div>
+    <div v-else class="compact-version-list">
+      <article v-for="item in versions" :key="item.id" class="compact-version-row">
+        <div class="compact-version-row__main">
+          <div class="compact-version-row__top">
+            <span class="compact-version-pill">v{{ item.versionNumber }}</span>
+            <span class="compact-version-time">{{ formatTime(item.publishedAt) }}</span>
+          </div>
+          <p class="compact-version-meta">{{ item.nodeCount }} 节点 · {{ item.edgeCount }} 连线</p>
+        </div>
+        <div class="compact-version-row__actions">
+          <button
+            type="button"
+            class="compact-row-btn"
+            title="查看快照"
+            @click="emit('inspect', item.versionNumber)"
+          >
+            查看
+          </button>
+          <button
+            v-if="canWrite"
+            type="button"
+            class="compact-row-btn is-primary"
+            :disabled="rollbackBusyId !== null"
+            @click="handleRollback(item, 'draft')"
+          >
+            恢复草稿
+          </button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <div v-else class="versions-stack" aria-label="不可变发布版本与结构 Diff">
+    <!-- 卡片 1：发布版本列表 -->
+    <div class="torn-card-wrap">
+      <section class="versions-card torn-card">
+        <div class="versions-header">
+          <div class="versions-header__title-row">
+            <h2>发布版本</h2>
+            <span class="versions-count-pill mono">{{ total }}</span>
+          </div>
+          <div class="versions-header__actions">
+            <button
+              class="button button--secondary versions-refresh-btn"
+              type="button"
+              :disabled="loading"
+              title="刷新版本列表"
+              aria-label="刷新版本"
+              @click="loadVersions"
+            >
+              <AppIcon name="refresh" :size="14" />
+            </button>
+            <button
+              v-if="canWrite"
+              class="button button--primary versions-publish-btn"
+              type="button"
+              :disabled="publishing"
+              @click="handlePublish"
+            >
+              {{ publishing ? '正在发布…' : `发布当前草稿 (r${draftRevision})` }}
+            </button>
+          </div>
+        </div>
+
+        <p v-if="actionFeedback" class="versions-feedback versions-feedback--ok" role="status">
+          {{ actionFeedback }}
+        </p>
+        <p v-if="actionError" class="versions-feedback versions-feedback--error" role="alert">
+          {{ actionError }}
+        </p>
+        <p v-if="error" class="versions-feedback versions-feedback--error" role="alert">{{ error }}</p>
+
+        <p v-if="loading" class="content-meta">正在加载版本历史…</p>
+        <p v-else-if="!versions.length" class="content-meta">
+          尚无已发布版本。完成工作流校验后点击“发布当前草稿”即可生成首个不可变快照 v1。
+        </p>
+
+        <div v-else class="versions-table-wrap">
+          <table class="workflow-table">
+            <thead>
+              <tr>
+                <th>版本</th>
+                <th>快照摘要</th>
+                <th>发布信息</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in versions" :key="item.id">
+                <td>
+                  <div class="version-cell">
+                    <span class="version-stamp">v{{ item.versionNumber }}</span>
+                    <code class="version-hash" :title="item.definitionHash">
+                      {{ item.definitionHash.slice(0, 6) }}
+                    </code>
+                  </div>
+                </td>
+                <td>
+                  <span class="version-summary-line">
+                    {{ item.nodeCount }} 节点 · {{ item.edgeCount }} 连线 · {{ item.runCount }} 次运行
+                  </span>
+                </td>
+                <td>
+                  <span>{{ item.createdBy.displayName || item.createdBy.email }}</span>
+                  <small>{{ formatTime(item.publishedAt) }}</small>
+                </td>
+                <td>
+                  <div class="version-row-actions">
+                    <button
+                      class="version-action-btn"
+                      type="button"
+                      @click="
+                        diffFrom = item.id;
+                        diffTo = 'draft';
+                      "
+                    >
+                      对比
+                    </button>
+                    <button
+                      v-if="canWrite"
+                      class="version-action-btn"
+                      type="button"
+                      :disabled="rollbackBusyId !== null"
+                      @click="handleRollback(item, 'draft')"
+                    >
+                      回滚到草稿
+                    </button>
+                    <div class="version-more-wrap">
+                      <button
+                        class="version-more-btn"
+                        type="button"
+                        aria-label="更多版本操作"
+                        :aria-expanded="openMenuVersionId === item.id"
+                        @click.stop="toggleRowMenu(item.id)"
+                      >
+                        ···
+                      </button>
+                      <div
+                        v-if="openMenuVersionId === item.id"
+                        class="version-more-menu"
+                        role="menu"
+                        @mouseleave="closeRowMenu"
+                      >
+                        <button
+                          type="button"
+                          class="version-more-menu__item"
+                          role="menuitem"
+                          @click="
+                            closeRowMenu();
+                            openSnapshot(item.id);
+                          "
+                        >
+                          查看快照
+                        </button>
+                        <button
+                          v-if="canWrite"
+                          type="button"
+                          class="version-more-menu__item"
+                          role="menuitem"
+                          :disabled="rollbackBusyId !== null"
+                          @click="
+                            closeRowMenu();
+                            handleRollback(item, 'publish');
+                          "
+                        >
+                          回滚并发布新版本
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- 卡片 2：结构化版本 Diff -->
+    <div v-if="versions.length" class="torn-card-wrap">
+      <section class="versions-card version-diff-box torn-card" aria-label="版本结构 Diff 对比">
+        <div class="version-diff-box__header">
           <h3>结构化版本 Diff</h3>
-          <p class="content-meta">
-            比较两个不可变版本（或版本与当前草稿）在节点、连线、参数和运行设置上的结构差异。
-          </p>
+          <div class="version-diff-box__selectors">
+            <div class="diff-select-item">
+              <TactileSelect
+                v-model="diffFrom"
+                :options="
+                  versions.map((item): TactileSelectOption => ({
+                    value: item.id,
+                    label: `v${item.versionNumber} (${item.definitionHash.slice(0, 6)})`,
+                  }))
+                "
+                size="sm"
+                aria-label="基准版本"
+              />
+            </div>
+            <span class="diff-swap-sep" aria-hidden="true">⇄</span>
+            <div class="diff-select-item">
+              <TactileSelect
+                v-model="diffTo"
+                :options="[
+                  { value: 'draft', label: `当前草稿 r${draftRevision}` },
+                  ...versions.map((item): TactileSelectOption => ({
+                    value: item.id,
+                    label: `v${item.versionNumber} (${item.definitionHash.slice(0, 6)})`,
+                  })),
+                ]"
+                size="sm"
+                aria-label="对比目标"
+              />
+            </div>
+          </div>
         </div>
-        <div class="version-diff-box__selectors">
-          <label class="field-label">
-            基准版本
-            <select v-model="diffFrom" class="text-input">
-              <option v-for="item in versions" :key="item.id" :value="item.id">
-                v{{ item.versionNumber }}（{{ item.definitionHash.slice(0, 8) }}）
-              </option>
-            </select>
-          </label>
-          <label class="field-label">
-            对比目标
-            <select v-model="diffTo" class="text-input">
-              <option value="draft">当前草稿（修订 {{ draftRevision }}）</option>
-              <option v-for="item in versions" :key="item.id" :value="item.id">
-                v{{ item.versionNumber }}（{{ item.definitionHash.slice(0, 8) }}）
-              </option>
-            </select>
-          </label>
-        </div>
-      </div>
 
       <p v-if="diffLoading" class="content-meta">正在计算结构差异…</p>
       <p v-else-if="diffError" class="versions-feedback versions-feedback--error" role="alert">
@@ -511,6 +658,7 @@ defineExpose({ reload: loadVersions });
           </div>
         </div>
       </template>
+      </section>
     </div>
 
     <ElDialog v-model="snapshotOpen" :title="snapshotTitle" width="760px" destroy-on-close>
@@ -536,13 +684,74 @@ defineExpose({ reload: loadVersions });
         <pre class="snapshot-json">{{ formatJson(snapshotDetail.definition) }}</pre>
       </template>
     </ElDialog>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.versions-panel {
+.versions-stack {
+  display: grid;
+  gap: 20px;
+}
+.versions-card {
   display: grid;
   gap: 16px;
+  padding: 22px 24px;
+}
+.versions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.versions-header__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.versions-header__title-row h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--paper-ink, #23211e);
+  white-space: nowrap;
+}
+.versions-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 0;
+  clip-path: var(--clip-torn-btn);
+  background: var(--paper-sheet-muted, #f0ece3);
+  color: var(--paper-ink-muted, #6c665d);
+  font-size: 11px;
+  font-weight: 700;
+}
+.versions-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.versions-refresh-btn {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.versions-publish-btn {
+  width: auto;
+  height: 34px;
+  min-height: 34px;
+  padding: 6px 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .versions-feedback {
   margin: 0;
@@ -559,34 +768,140 @@ defineExpose({ reload: loadVersions });
   color: var(--af-color-danger);
 }
 .versions-table-wrap {
-  overflow-x: auto;
+  overflow: visible;
+}
+.version-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.version-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  clip-path: var(--clip-torn-btn);
+  background: #e4ece9;
+  color: #2f5d50;
+  font-size: 12px;
+  font-weight: 700;
+}
+.version-hash {
+  font-size: 11.5px;
+  color: var(--paper-ink-subtle, #8d867b);
+}
+.version-summary-line {
+  font-size: 12.5px;
+  color: var(--paper-ink-secondary, #4a4640);
 }
 .version-row-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+}
+.version-action-btn {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 0;
+  clip-path: var(--clip-torn-node);
+  background: var(--paper-sheet-muted, #f0ece3);
+  color: var(--paper-ink, #23211e);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.version-action-btn:hover:not(:disabled) {
+  background: #e5dfd2;
+}
+.version-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.version-more-wrap {
+  position: relative;
+}
+.version-more-btn {
+  width: 28px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  clip-path: var(--clip-torn-node);
+  background: transparent;
+  color: var(--paper-ink-muted, #6c665d);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+.version-more-btn:hover {
+  background: rgba(35, 33, 30, 0.07);
+  color: var(--paper-ink, #23211e);
+}
+.version-more-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 148px;
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+  background: var(--paper-sheet-bg, #faf8f3);
+  clip-path: var(--clip-torn-card);
+  filter: var(--paper-drop-md);
+}
+.version-more-menu__item {
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  clip-path: var(--clip-torn-btn);
+  background: transparent;
+  color: var(--paper-ink, #23211e);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.version-more-menu__item:hover:not(:disabled) {
+  background: rgba(35, 33, 30, 0.07);
 }
 .version-diff-box {
   display: grid;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--af-color-border);
+  gap: 14px;
 }
 .version-diff-box__header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-end;
+  align-items: center;
   flex-wrap: wrap;
   gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed rgba(35, 33, 30, 0.14);
 }
 .version-diff-box__header h3 {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--paper-ink, #23211e);
 }
 .version-diff-box__selectors {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
+}
+.diff-select-item {
+  min-width: 156px;
+}
+.diff-swap-sep {
+  color: var(--paper-ink-subtle, #8d867b);
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
 }
 .diff-summary-pills {
   display: flex;
@@ -664,5 +979,216 @@ defineExpose({ reload: loadVersions });
   background: var(--af-color-surface-muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+/* 抽屉紧凑模式样式 */
+.compact-versions {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.compact-versions__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compact-versions__title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #18181b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.compact-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #71717a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.compact-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #a1a1aa;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.compact-refresh-btn:hover:not(:disabled) {
+  background: #f4f4f5;
+  color: #3f3f46;
+}
+
+.compact-loading {
+  margin: 12px 0;
+  text-align: center;
+  color: #a1a1aa;
+  font-size: 12.5px;
+}
+
+.compact-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 16px;
+  background: rgba(250, 250, 250, 0.75);
+  padding: 32px 24px;
+}
+
+.compact-empty__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #f4f4f5;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  color: #18181b;
+}
+
+.compact-empty strong {
+  margin-top: 14px;
+  color: #27272a;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.compact-empty p {
+  margin: 4px 0 0;
+  color: #71717a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.compact-empty__em {
+  color: #3f3f46;
+  font-weight: 500;
+}
+
+.compact-version-list {
+  display: grid;
+  gap: 8px;
+}
+
+.compact-version-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 0;
+  clip-path: var(--clip-torn-note);
+  background: var(--paper-sheet-muted, #f0ece3);
+  border: 0;
+  transition: background-color 140ms ease;
+}
+
+.compact-version-row:hover {
+  background: var(--paper-sheet-warm, #f4efe4);
+}
+
+.compact-version-row__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.compact-version-row__top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.compact-version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 0;
+  clip-path: var(--clip-torn-btn);
+  background: #e4ece9;
+  color: #2f5d50;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.compact-version-time {
+  color: var(--paper-ink-muted, #6c665d);
+  font-size: 11px;
+}
+
+.compact-version-meta {
+  margin: 3px 0 0;
+  color: var(--paper-ink-subtle, #8d867b);
+  font-size: 11px;
+}
+
+.compact-version-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.compact-row-btn {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 0;
+  clip-path: var(--clip-torn-btn);
+  background: var(--paper-sheet-bg, #faf8f3);
+  color: var(--paper-ink-secondary, #4a4640);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.88;
+  transition:
+    opacity 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.compact-row-btn:hover:not(:disabled) {
+  opacity: 1;
+  background: var(--paper-sheet-bright, #fcfaf6);
+  color: var(--paper-ink, #23211e);
+}
+
+.compact-version-row:hover .compact-row-btn {
+  opacity: 1;
+}
+
+.compact-row-btn.is-primary {
+  background: #e5ebe8;
+  color: #2f5d50;
+}
+
+.compact-row-btn.is-primary:hover:not(:disabled) {
+  background: #d7e4de;
+  color: #23473d;
 }
 </style>

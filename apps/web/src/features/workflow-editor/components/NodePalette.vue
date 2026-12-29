@@ -2,11 +2,15 @@
 import { computed, ref } from 'vue';
 import { getPaletteNodeDefinitions, isPaletteNodeType } from '@agentflow/node-contracts';
 import type { PaletteNodeType } from '../canvas/types';
+import { getNodeTheme } from '../theme/NODE_THEME_MAP';
+import AppIcon from '@/components/ui/AppIcon.vue';
 
 defineProps<{ canEdit: boolean }>();
 const emit = defineEmits<{ add: [type: PaletteNodeType] }>();
 
 const search = ref('');
+const collapsedGroups = ref<Record<string, boolean>>({});
+
 const groupedDefinitions = computed(() => {
   const query = search.value.trim().toLocaleLowerCase();
   const matching = getPaletteNodeDefinitions().filter((definition) => {
@@ -24,16 +28,13 @@ const groupedDefinitions = computed(() => {
   }
   return [...groups.entries()];
 });
-const iconLabels: Record<string, string> = {
-  start: 'S',
-  end: 'E',
-  llm: 'AI',
-  condition: 'IF',
-  http: 'HTTP',
-  template: 'T',
-  knowledge: 'KB',
-  agent: 'AG',
-};
+
+function toggleGroup(category: string) {
+  collapsedGroups.value = {
+    ...collapsedGroups.value,
+    [category]: !collapsedGroups.value[category],
+  };
+}
 
 function beginDrag(event: DragEvent, type: PaletteNodeType) {
   if (!event.dataTransfer || !isPaletteNodeType(type)) return;
@@ -43,52 +44,59 @@ function beginDrag(event: DragEvent, type: PaletteNodeType) {
 </script>
 
 <template>
-  <aside class="editor-panel editor-palette" aria-label="节点面板">
-    <div class="editor-panel__heading">
-      <div>
-        <h2>节点</h2>
-        <p>搜索后拖入画布，或点击添加</p>
-      </div>
-    </div>
-    <label class="editor-palette__search">
-      <input
-        v-model="search"
-        type="search"
-        aria-label="搜索节点"
-        placeholder="按名称、用途或关键词搜索"
-      />
-    </label>
-    <div v-if="groupedDefinitions.length" class="editor-palette__groups">
-      <section v-for="[category, definitions] in groupedDefinitions" :key="category">
-        <h3 class="editor-palette__category">{{ category }}</h3>
-        <div class="editor-palette__list">
+  <aside class="floating-node-dock editor-palette torn-note-wrap" aria-label="节点面板">
+    <div class="floating-node-dock__sheet torn-card">
+      <label class="editor-palette__search">
+        <input v-model="search" type="search" aria-label="搜索节点" placeholder="搜索积木…" />
+      </label>
+      <div v-if="groupedDefinitions.length" class="editor-palette__groups">
+        <section v-for="[category, definitions] in groupedDefinitions" :key="category">
           <button
-            v-for="definition in definitions"
-            :key="definition.type"
-            class="editor-palette__item"
-            :data-tone="definition.tone"
             type="button"
-            :draggable="canEdit"
-            :disabled="!canEdit"
-            @dragstart="beginDrag($event, definition.type)"
-            @click="emit('add', definition.type)"
+            class="palette-group-toggle"
+            :aria-expanded="!collapsedGroups[category]"
+            @click="toggleGroup(category)"
           >
-            <span class="editor-palette__mark" :data-tone="definition.tone" aria-hidden="true">
-              {{ iconLabels[definition.icon] ?? 'N' }}
-            </span>
-            <span class="editor-palette__copy">
-              <strong>{{ definition.title }}</strong>
-              <small>{{ definition.description }}</small>
-            </span>
-            <span class="editor-palette__add" aria-hidden="true">+</span>
+            <span>{{ category }}</span>
+            <AppIcon
+              name="chevron-down"
+              :size="13"
+              class="palette-group-toggle__icon"
+              :class="{ 'palette-group-toggle__icon--closed': collapsedGroups[category] }"
+            />
           </button>
-        </div>
-      </section>
+          <div v-if="!collapsedGroups[category]" class="editor-palette__list">
+            <button
+              v-for="definition in definitions"
+              :key="definition.type"
+              class="editor-palette__item"
+              :data-tone="definition.tone"
+              type="button"
+              :draggable="canEdit"
+              :disabled="!canEdit"
+              @dragstart="beginDrag($event, definition.type)"
+              @click="emit('add', definition.type)"
+            >
+              <span
+                class="editor-palette__theme-badge"
+                :style="{
+                  backgroundColor: getNodeTheme(definition.icon).softBg,
+                  color: getNodeTheme(definition.icon).color,
+                }"
+                aria-hidden="true"
+              >
+                <AppIcon :name="getNodeTheme(definition.icon).icon" :size="15" />
+              </span>
+              <span class="editor-palette__copy">
+                <strong>{{ definition.title }}</strong>
+                <small>{{ getNodeTheme(definition.icon).shortTag }}</small>
+              </span>
+            </button>
+          </div>
+        </section>
+      </div>
+      <p v-else class="editor-panel__note" role="status">没有匹配的节点。</p>
+      <p v-if="!canEdit" class="editor-panel__note editor-panel__note--readonly">当前角色为只读</p>
     </div>
-    <p v-else class="editor-panel__note" role="status">没有匹配的节点。</p>
-    <p v-if="!canEdit" class="editor-panel__note">当前角色为只读，无法添加节点。</p>
-    <p class="editor-panel__note">
-      节点由服务端 Worker 执行；运行状态和节点 Trace 可在运行调试中查看。
-    </p>
   </aside>
 </template>

@@ -93,8 +93,16 @@ describe('ModelProfilesPage', () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain('OpenAI Mini');
-    expect(wrapper.text()).toContain('sk-••••7890');
+    expect(wrapper.text()).toContain('gpt-4o-mini');
+    expect(wrapper.text()).toContain('OpenAI 兼容');
+    // 列表行不再展示掩码密钥胶囊，仅在未配置密钥时提示待填
+    expect(wrapper.text()).not.toContain('sk-••••7890');
+    expect(wrapper.text()).not.toContain('待填 API Key');
     expect(wrapper.text()).toContain('新建模型配置');
+    // 已移除虚假的「内置兜底模型」折叠条
+    expect(wrapper.text()).not.toContain('内置兜底模型');
+    expect(wrapper.text()).not.toContain('mock-model');
+
     expect(createModelProfile).not.toHaveBeenCalled();
     expect(deleteModelProfile).not.toHaveBeenCalled();
 
@@ -103,7 +111,7 @@ describe('ModelProfilesPage', () => {
     await testBtn!.trigger('click');
     await flushPromises();
     expect(testModelProfile).toHaveBeenCalledWith('ws-a', 'mp-1');
-    expect(wrapper.text()).toContain('供应商连通正常');
+    expect(document.body.textContent).toContain('供应商连通正常');
     wrapper.unmount();
   });
 
@@ -114,7 +122,31 @@ describe('ModelProfilesPage', () => {
     expect(wrapper.text()).toContain('OpenAI Mini');
     expect(wrapper.text()).not.toContain('新建模型配置');
     expect(wrapper.text()).not.toContain('测试连通');
-    expect(wrapper.text()).not.toContain('删除');
+    expect(wrapper.find('button[aria-label="删除配置"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('hides pending API key pill and empty pricing when unconfigured', async () => {
+    vi.mocked(listModelProfiles).mockResolvedValueOnce({
+      ...sampleResponse,
+      items: [
+        {
+          ...sampleResponse.items[0]!,
+          id: 'mp-2',
+          name: 'Chatgpt',
+          hasApiKey: false,
+          apiKeyMasked: null,
+          inputPricePerMillionUsd: null,
+          outputPricePerMillionUsd: null,
+        },
+      ],
+    });
+    const wrapper = mountPage('owner');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Chatgpt');
+    expect(wrapper.text()).not.toContain('待填 API Key');
+    expect(wrapper.text()).not.toContain('未配置单价');
     wrapper.unmount();
   });
 });

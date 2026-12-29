@@ -144,13 +144,13 @@ export function createKnowledgeExecution(
       }
       const dataset = await tx.dataset.findUnique({
         where: { id: request.datasetId },
-        select: { id: true, workspaceId: true },
+        select: { id: true, workspaceId: true, deletedAt: true },
       });
-      if (!dataset) {
+      if (!dataset || dataset.deletedAt) {
         throw new ExecutionError({
           code: 'KNOWLEDGE_DATASET_INVALID',
           nodeId,
-          message: '引用的知识库不存在。',
+          message: '引用的知识库不存在或已删除。',
         });
       }
       if (dataset.workspaceId !== workspaceId) {
@@ -207,6 +207,10 @@ export function createKnowledgeExecution(
         ON document."id" = chunk."documentId"
         AND document."workspaceId" = chunk."workspaceId"
         AND document."knowledgeBaseId" = chunk."datasetId"
+      INNER JOIN "KnowledgeBase" AS knowledgeBase
+        ON knowledgeBase."id" = chunk."datasetId"
+        AND knowledgeBase."workspaceId" = chunk."workspaceId"
+        AND knowledgeBase."deletedAt" IS NULL
       WHERE chunk."workspaceId" = ${workspaceId}::uuid
         AND chunk."datasetId" = ${request.datasetId}::uuid
         AND document."status" <> 'deleting'

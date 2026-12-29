@@ -476,4 +476,210 @@ describe('7C Security Audit: Cross-Workspace IDOR, RBAC, Security Headers, CSRF 
     });
     expect([400, 422]).toContain(ssrfAttempt.response.status);
   });
+
+  it('soft-deletes workflows within the workspace while hiding routes and preserving history', async () => {
+    const wid = victim.workspace.id;
+    const path = `/api/workspaces/${wid}/workflows/${victimWorkflowId}`;
+
+    const viewerDelete = await api(path, { method: 'DELETE', token: viewer.token });
+    expect(viewerDelete.response.status).toBe(403);
+
+    const deleted = await api<{ id: string; deletedAt: string }>(path, {
+      method: 'DELETE',
+      token: victim.token,
+    });
+    expect(deleted.response.status).toBe(200);
+    expect(deleted.body.id).toBe(victimWorkflowId);
+    expect(new Date(deleted.body.deletedAt).getTime()).not.toBeNaN();
+
+    const duplicateDelete = await api<{ code: string; message: string }>(path, {
+      method: 'DELETE',
+      token: victim.token,
+    });
+    expect(duplicateDelete.response.status).toBe(404);
+    expect(duplicateDelete.body).toMatchObject({
+      code: 'WORKFLOW_NOT_FOUND',
+      message: '工作流不存在或已删除。',
+    });
+
+    const [list, detail, draft, versions, history, runCreate, copy, archive, restore, publish] =
+      await Promise.all([
+        api<{ items: Array<{ id: string }>; total: number }>(
+          `/api/workspaces/${wid}/workflows?status=all&search=${encodeURIComponent(`Victim Workflow ${testTag}`)}`,
+          { token: victim.token },
+        ),
+        api(path, { token: victim.token }),
+        api(`${path}/draft`, { token: victim.token }),
+        api(`${path}/versions`, { token: victim.token }),
+        api(`${path}/runs`, { token: victim.token }),
+        api(`${path}/runs`, {
+          method: 'POST',
+          token: victim.token,
+          json: { draftRevision: 2, input: { q: 'after-delete' } },
+        }),
+        api(`${path}/copy`, {
+          method: 'POST',
+          token: victim.token,
+          json: { name: `Deleted copy ${testTag}` },
+        }),
+        api(`${path}/archive`, { method: 'POST', token: victim.token }),
+        api(`${path}/restore`, { method: 'POST', token: victim.token }),
+        api(`${path}/publish`, {
+          method: 'POST',
+          token: victim.token,
+          json: { expectedRevision: 2 },
+        }),
+      ]);
+
+    expect(list.response.status).toBe(200);
+    expect(list.body.items).toHaveLength(0);
+    expect(list.body.total).toBe(0);
+    for (const response of [
+      detail,
+      draft,
+      versions,
+      history,
+      runCreate,
+      copy,
+      archive,
+      restore,
+      publish,
+    ]) {
+      expect(response.response.status).toBe(404);
+      expect((response.body as { code?: string }).code).toBe('WORKFLOW_NOT_FOUND');
+    }
+
+    const persistedWorkflow = await prisma!.workflow.findUnique({
+      where: { id: victimWorkflowId },
+      select: { deletedAt: true, status: true },
+    });
+    expect(persistedWorkflow?.deletedAt).not.toBeNull();
+    expect(persistedWorkflow?.status).toBe('published');
+    expect(await prisma!.workflowVersion.count({ where: { workflowId: victimWorkflowId } })).toBe(
+      1,
+    );
+    expect(await prisma!.workflowRun.count({ where: { id: victimRunId } })).toBe(1);
+  });
+
+  it('soft-deletes knowledge bases only when no active workflow references them', async () => {
+    const wid = victim.workspace.id;
+    const datasetPath = `/api/workspaces/${wid}/datasets/${victimDatasetId}`;
+
+    const viewerDelete = await api(datasetPath, { method: 'DELETE', token: viewer.token });
+    expect(viewerDelete.response.status).toBe(403);
+
+    await prisma!.workflow.update({
+      where: { id: victimWorkflowId },
+      data: {
+        deletedAt: null,
+        draftDefinition: {
+          schemaVersion: '1.0',
+          workflowId: victimWorkflowId,
+          inputs: {
+            type: 'object',
+            properties: { q: { type: 'string' } },
+            required: ['q'],
+            additionalProperties: false,
+          },
+          outputs: {
+            type: 'object',
+            properties: {},
+            required: [],
+            additionalProperties: true,
+          },
+          nodes: [
+            {
+              id: 'start',
+              type: 'core.start',
+              definitionVersion: 1,
+              config: { name: 'Start', summary: '' },
+            },
+            {
+              id: 'end',
+              type: 'core.end',
+              definitionVersion: 1,
+              config: { name: 'End', summary: '', resultTemplate: '{{start.output.q}}' },
+            },
+          ],
+          edges: [
+            { id: 'e1', source: 'start', sourcePort: 'output', target: 'end', targetPort: 'input' },
+          ],
+          settings: { timeoutMs: 30_000, maxSteps: 10 },
+        },
+      },
+    });
+
+    const referenced = await api<{
+      code: string;
+      message: string;
+      refCount: number;
+      references: Array<{ id: string; name: string }>;
+    }>(datasetPath, { method: 'DELETE', token: victim.token });
+    expect(referenced.response.status).toBe(409);
+    expect(referenced.body.code).toBe('DATASET_REFERENCED_BY_WORKFLOWS');
+    expect(referenced.body.refCount).toBeGreaterThanOrEqual(1);
+    expect(referenced.body.references.some((item) => item.id === victimWorkflowId)).toBe(true);
+
+    await prisma!.workflow.update({
+      where: { id: victimWorkflowId },
+      data: {
+        draftDefinition: {
+          schemaVersion: '1.0',
+          workflowId: victimWorkflowId,
+          inputs: {
+            type: 'object',
+            properties: { q: { type: 'string' } },
+            required: ['q'],
+            additionalProperties: false,
+          },
+          outputs: {
+            type: 'object',
+            properties: {},
+            required: [],
+            additionalProperties: true,
+          },
+          nodes: [
+            {
+              id: 'start',
+              type: 'core.start',
+              definitionVersion: 1,
+              config: { name: 'Start', summary: '' },
+            },
+            {
+              id: 'end',
+              type: 'core.end',
+              definitionVersion: 1,
+              config: { name: 'End', summary: '', resultTemplate: '{{start.output.q}}' },
+            },
+          ],
+          edges: [
+            { id: 'e1', source: 'start', sourcePort: 'output', target: 'end', targetPort: 'input' },
+          ],
+        },
+      },
+    });
+
+    const deleted = await api<{ id: string; deletedAt: string }>(datasetPath, {
+      method: 'DELETE',
+      token: victim.token,
+    });
+    expect(deleted.response.status).toBe(200);
+    expect(deleted.body.id).toBe(victimDatasetId);
+
+    const duplicate = await api<{ code: string; message: string }>(datasetPath, {
+      method: 'DELETE',
+      token: victim.token,
+    });
+    expect(duplicate.response.status).toBe(404);
+    expect(duplicate.body).toMatchObject({
+      code: 'DATASET_NOT_FOUND',
+      message: '知识库不存在或已删除。',
+    });
+
+    const persisted = await prisma!.dataset.findUnique({
+      where: { id: victimDatasetId },
+      select: { deletedAt: true },
+    });
+    expect(persisted?.deletedAt).not.toBeNull();
+  });
 });

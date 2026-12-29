@@ -79,7 +79,7 @@ describe('ApplicationListPage', () => {
       updatedAt: '2026-11-24T00:00:00.000Z',
     });
     const wrapper = await mountPage();
-    await wrapper.get('button').trigger('click');
+    await wrapper.get('.app-create-btn').trigger('click');
     await wrapper.get('input[maxlength="160"]').setValue('客服助手');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
@@ -98,7 +98,12 @@ describe('ApplicationListPage', () => {
       'workspace-a',
       expect.objectContaining({ search: '客服', status: 'active' }),
     );
-    await wrapper.get('select').setValue('archived');
+    await wrapper.get('button[aria-label="应用状态筛选"]').trigger('click');
+    const archivedOption = wrapper
+      .findAll('[role="option"]')
+      .find((option) => option.text().includes('已归档'));
+    expect(archivedOption).toBeDefined();
+    await archivedOption!.trigger('click');
     await new Promise((resolve) => window.setTimeout(resolve, 2));
     await flushPromises();
     expect(listApplications).toHaveBeenLastCalledWith(

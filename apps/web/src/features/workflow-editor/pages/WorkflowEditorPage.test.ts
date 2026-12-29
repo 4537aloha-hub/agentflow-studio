@@ -252,19 +252,19 @@ describe('WorkflowEditorPage', () => {
 
     expect(wrapper.text()).not.toContain('EDGE_SOURCE_NOT_FOUND');
     expect(wrapper.text()).toContain('当前图结构通过静态检查');
-    expect(wrapper.text()).toContain('等待保存');
+    expect(wrapper.text()).toContain('未保存');
     wrapper.unmount();
   });
 
-  it('automatically saves a canvas edit after the debounce and updates its revision', async () => {
+  it('automatically saves a canvas edit after the default 10s interval and updates its revision', async () => {
     vi.useFakeTimers();
     const { wrapper } = await mountEditor();
     const canvas = wrapper.findComponent(WorkflowCanvas);
     canvas.vm.$emit('createNode', 'core.template', { x: 80, y: 120 });
     await flushPromises();
-    expect(wrapper.text()).toContain('等待保存');
+    expect(wrapper.text()).toContain('未保存');
 
-    await vi.advanceTimersByTimeAsync(1100);
+    await vi.advanceTimersByTimeAsync(10_000);
     await flushPromises();
     expect(saveWorkflowDraft).toHaveBeenCalledTimes(1);
     expect(vi.mocked(saveWorkflowDraft).mock.calls[0]?.[2].expectedRevision).toBe(3);
@@ -302,13 +302,46 @@ describe('WorkflowEditorPage', () => {
     expect(saveWorkflowDraft).not.toHaveBeenCalled();
 
     canvas.vm.$emit('nodeDragStop');
-    await vi.advanceTimersByTimeAsync(1100);
+    await vi.advanceTimersByTimeAsync(10_000);
     await flushPromises();
     expect(saveWorkflowDraft).toHaveBeenCalledTimes(1);
     expect(vi.mocked(saveWorkflowDraft).mock.calls[0]?.[2].layout.positions['node-a']).toEqual({
       x: originalPosition.x + 120,
       y: originalPosition.y + 80,
     });
+    wrapper.unmount();
+    vi.useRealTimers();
+  });
+
+  it('opens settings modal, persists auto-save interval, and saves immediately on Ctrl+S', async () => {
+    vi.useFakeTimers();
+    const { wrapper } = await mountEditor();
+    await wrapper.get('[aria-label="工作流设置"]').trigger('click');
+    await flushPromises();
+    expect(document.body.textContent).toContain('工作流设置');
+    expect(document.body.textContent).toContain('每 10 秒');
+
+    const closePreset = Array.from(document.body.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '关闭',
+    );
+    expect(closePreset).toBeDefined();
+    closePreset!.click();
+    await flushPromises();
+    expect(window.localStorage.getItem('agentflow:autosave-interval-sec')).toBe('0');
+    expect(document.body.textContent).toContain('仅通过点击顶栏保存状态或 Ctrl+S 保存');
+
+    const canvas = wrapper.findComponent(WorkflowCanvas);
+    canvas.vm.$emit('createNode', 'core.template', { x: 80, y: 120 });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(saveWorkflowDraft).not.toHaveBeenCalled();
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }),
+    );
+    await flushPromises();
+    expect(saveWorkflowDraft).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('已保存');
     wrapper.unmount();
     vi.useRealTimers();
   });
@@ -341,7 +374,7 @@ describe('WorkflowEditorPage', () => {
 
     await wrapper.get('.editor-recovery__actions button').trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('等待保存');
+    expect(wrapper.text()).toContain('未保存');
     expect(wrapper.findComponent(WorkflowCanvas).props('nodes')).toHaveLength(1);
     wrapper.unmount();
   });

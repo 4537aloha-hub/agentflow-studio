@@ -1,5 +1,35 @@
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 212, 216, 0.8) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 212, 216, 0.8);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(161, 161, 170, 0.95);
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:single-button,
+::-webkit-scrollbar-button:start:decrement,
+::-webkit-scrollbar-button:end:increment {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  -webkit-appearance: none;
 }
 
 html {
@@ -815,124 +845,6 @@ textarea.text-input {
   color: var(--af-color-text-muted);
   font-size: 11px;
   box-shadow: var(--af-shadow-card);
-}
-.graph-validation-panel {
-  position: absolute;
-  z-index: 6;
-  bottom: 14px;
-  left: 14px;
-  display: flex;
-  width: min(560px, calc(100% - 28px));
-  max-height: min(44%, 420px);
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--af-color-border);
-  border-radius: var(--af-radius-md);
-  background: var(--af-color-surface);
-  box-shadow: var(--af-shadow-card);
-}
-.graph-validation-panel__header {
-  display: flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 10px 7px 13px;
-  border-bottom: 1px solid var(--af-color-border);
-}
-.graph-validation-panel__header > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.graph-validation-panel__header strong {
-  font-size: 12px;
-}
-.graph-validation-panel__counts,
-.graph-validation-panel__note,
-.graph-validation-panel__empty {
-  color: var(--af-color-text-muted);
-  font-size: 10px;
-}
-.graph-validation-panel__note,
-.graph-validation-panel__empty {
-  margin: 0;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--af-color-border);
-}
-.graph-validation-panel__empty {
-  color: var(--af-color-success);
-}
-.graph-validation-panel__issues {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 5px;
-  overflow: auto;
-  list-style: none;
-}
-.graph-validation-panel__issues li {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 7px;
-  border-radius: var(--af-radius-sm);
-}
-.graph-validation-panel__issue--error {
-  background: var(--af-color-danger-soft);
-}
-.graph-validation-panel__issue--warning {
-  background: var(--af-color-warning-soft);
-}
-.graph-validation-panel__message {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: flex-start;
-  gap: 7px;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--af-color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.graph-validation-panel__message > span:nth-child(2) {
-  min-width: 0;
-  flex: 1;
-  overflow-wrap: anywhere;
-  font-size: 10px;
-}
-.graph-validation-panel__severity {
-  white-space: nowrap;
-  font-size: 10px;
-  font-weight: var(--af-font-weight-semibold);
-}
-.graph-validation-panel__issue--error .graph-validation-panel__severity {
-  color: var(--af-color-danger);
-}
-.graph-validation-panel__issue--warning .graph-validation-panel__severity {
-  color: var(--af-color-warning);
-}
-.graph-validation-panel__message code {
-  flex-shrink: 0;
-  color: var(--af-color-text-subtle);
-  font-size: 9px;
-}
-.graph-validation-panel__remove {
-  border: 0;
-  padding: 3px 5px;
-  background: transparent;
-  color: var(--af-color-danger);
-  font: inherit;
-  font-size: 10px;
-  cursor: pointer;
-}
-.graph-validation-panel__remove:hover {
-  text-decoration: underline;
 }
 .workflow-node {
   position: relative;
@@ -2042,20 +1954,20 @@ textarea.text-input {
 
 .auth-field input {
   width: 100%;
-  height: 42px;
-  padding: 0 11px;
-  border: 1px solid var(--af-color-border-strong);
-  border-radius: var(--af-radius-sm);
-  background: #fff;
-  color: var(--af-color-text);
-  font-size: 13px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: #f2efe8;
+  color: var(--paper-ink, #23211e);
+  font-size: 14px;
+  outline: none;
 }
 
 .auth-field input::placeholder {
-  color: var(--af-color-text-subtle);
+  color: var(--paper-ink-subtle, #8d867b);
 }
 
-.auth-field input:focus-visible,
 .workspace-field input:focus-visible,
 .member-email-field input:focus-visible,
 .member-table select:focus-visible,
@@ -3091,4 +3003,18 @@ textarea.text-input {
     grid-column: 2;
     justify-self: end;
   }
+}
+
+/* 全局 Element Plus Toast 固定于底部正中安全区，不遮挡顶栏与搜索栏 */
+.el-message {
+  top: auto !important;
+  bottom: 24px !important;
+  pointer-events: none;
+  border-radius: 16px !important;
+  border: 1px solid rgba(228, 228, 231, 0.8) !important;
+  box-shadow: 0 10px 30px -10px rgba(24, 24, 27, 0.14) !important;
+}
+
+.el-message__closeBtn {
+  pointer-events: auto;
 }

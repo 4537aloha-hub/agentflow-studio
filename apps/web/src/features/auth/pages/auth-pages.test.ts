@@ -2,9 +2,15 @@ import { createPinia, disposePinia, setActivePinia } from 'pinia';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ElMessage } from 'element-plus';
 import LoginPage from './LoginPage.vue';
 import RegisterPage from './RegisterPage.vue';
 import { setAccessToken } from '@/api/http';
+import { __resetNotifyDedupForTests } from '@/utils/notify';
+
+vi.mock('element-plus', () => ({
+  ElMessage: vi.fn(),
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 let pinia = createPinia();
@@ -40,6 +46,8 @@ describe('authentication pages', () => {
   beforeEach(() => {
     pinia = createPinia();
     setAccessToken(null);
+    __resetNotifyDedupForTests();
+    vi.mocked(ElMessage).mockClear();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -64,7 +72,14 @@ describe('authentication pages', () => {
     await wrapper.get('form').trigger('submit');
     await flushPromises();
 
-    expect(wrapper.get('[role="alert"]').text()).toContain('邮箱或密码错误');
+    expect(wrapper.find('.auth-error').exists()).toBe(false);
+    expect(ElMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        message: '邮箱或密码错误。',
+        customClass: 'af-message af-message--error',
+      }),
+    );
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     wrapper.unmount();
@@ -79,7 +94,14 @@ describe('authentication pages', () => {
     await wrapper.get('input[name="confirmPassword"]').setValue('different-password-123');
     await wrapper.get('form').trigger('submit');
 
-    expect(wrapper.get('[role="alert"]').text()).toContain('两次输入的密码不一致');
+    expect(wrapper.find('.auth-error').exists()).toBe(false);
+    expect(ElMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        message: '两次输入的密码不一致。',
+        customClass: 'af-message af-message--error',
+      }),
+    );
     expect(fetchMock).not.toHaveBeenCalled();
     wrapper.unmount();
   });

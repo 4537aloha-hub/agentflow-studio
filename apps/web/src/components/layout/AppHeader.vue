@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSystemHealthStore } from '@/stores/system-health';
 import StatusIndicator from '@/components/common/StatusIndicator.vue';
+import TactileSelect from '@/components/ui/TactileSelect.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspaces';
 
@@ -35,10 +36,7 @@ const workspaceSelection = computed(() => {
   return workspaces.currentWorkspaceId ?? '';
 });
 
-async function handleWorkspaceChange(event: Event): Promise<void> {
-  const target = event.target;
-  if (!(target instanceof HTMLSelectElement)) return;
-  const workspaceId = target.value;
+async function handleWorkspaceChange(workspaceId: string): Promise<void> {
   if (!workspaces.workspaces.some(({ id }) => id === workspaceId)) return;
   if (route.name === 'run-debug' || route.name === 'agent-workbench') {
     const legacyRun = route.query.workspaceId === undefined ? route.query.runId : undefined;
@@ -82,7 +80,14 @@ async function handleLogout(): Promise<void> {
         aria-controls="app-sidebar"
         @click="emit('toggleSidebar')"
       >
-        <span aria-hidden="true">☰</span>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+          <path
+            d="M4 7h16M4 12h16M4 17h16"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
       </button>
       <div class="header-breadcrumbs" aria-label="面包屑">
         <span class="header-breadcrumbs__brand" aria-label="AgentFlow Studio">
@@ -95,23 +100,22 @@ async function handleLogout(): Promise<void> {
     </div>
 
     <div class="app-header__actions">
-      <label v-if="workspaces.workspaces.length" class="header-workspace">
+      <div v-if="workspaces.workspaces.length" class="header-workspace">
         <span class="visually-hidden">当前工作空间</span>
-        <select
-          :value="workspaceSelection"
+        <TactileSelect
+          :model-value="workspaceSelection"
+          :options="
+            workspaces.workspaces.map((workspace) => ({
+              value: workspace.id,
+              label: `${workspace.name} · ${workspace.role.toUpperCase()}`,
+            }))
+          "
+          placeholder="请选择工作空间"
+          size="sm"
           aria-label="切换工作空间"
-          @change="handleWorkspaceChange"
-        >
-          <option v-if="!workspaceSelection" value="" disabled>请选择工作空间</option>
-          <option
-            v-for="workspace in workspaces.workspaces"
-            :key="workspace.id"
-            :value="workspace.id"
-          >
-            {{ workspace.name }} · {{ workspace.role.toUpperCase() }}
-          </option>
-        </select>
-      </label>
+          @update:model-value="handleWorkspaceChange"
+        />
+      </div>
       <button
         class="header-health-button"
         type="button"

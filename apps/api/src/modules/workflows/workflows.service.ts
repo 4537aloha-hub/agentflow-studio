@@ -54,8 +54,13 @@ export class WorkflowsService {
     if (query.applicationId) await this.assertApplication(workspaceId, query.applicationId, true);
     const where = {
       workspaceId,
+      deletedAt: null,
       ...(query.applicationId ? { applicationId: query.applicationId } : {}),
-      ...(query.status !== 'all' ? { status: query.status } : {}),
+      ...(query.status === 'active'
+        ? { status: { not: 'archived' as const } }
+        : query.status !== 'all'
+          ? { status: query.status }
+          : {}),
       ...(query.search ? { name: { contains: query.search, mode: 'insensitive' as const } } : {}),
     };
     const [items, total] = await this.database.client.$transaction([
@@ -85,6 +90,15 @@ export class WorkflowsService {
             code: 'APPLICATION_ARCHIVED',
             message: '已归档应用不能管理工作流。',
           });
+        const existing = await transaction.workflow.findFirst({
+          where: { applicationId, name: dto.name.trim(), deletedAt: null },
+          select: { id: true },
+        });
+        if (existing)
+          throw new ConflictException({
+            code: 'WORKFLOW_NAME_EXISTS',
+            message: '工作空间中已存在同名工作流',
+          });
         return transaction.workflow.create({
           data: {
             id,
@@ -105,7 +119,7 @@ export class WorkflowsService {
       if (isUniqueConflict(error))
         throw new ConflictException({
           code: 'WORKFLOW_NAME_EXISTS',
-          message: '该应用中已存在同名工作流。',
+          message: '工作空间中已存在同名工作流',
         });
       throw error;
     }
@@ -113,11 +127,14 @@ export class WorkflowsService {
 
   async get(workspaceId: string, workflowId: string) {
     const workflow = await this.database.client.workflow.findFirst({
-      where: { id: workflowId, workspaceId },
+      where: { id: workflowId, workspaceId, deletedAt: null },
       include: { application: { select: { id: true, name: true, archivedAt: true } } },
     });
     if (!workflow)
-      throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '未找到该工作流。' });
+      throw new NotFoundException({
+        code: 'WORKFLOW_NOT_FOUND',
+        message: '工作流不存在或已删除。',
+      });
     return workflow;
   }
 
@@ -125,22 +142,39 @@ export class WorkflowsService {
     const workflow = await this.get(workspaceId, workflowId);
     if (workflow.status === 'archived')
       throw new ConflictException({ code: 'WORKFLOW_ARCHIVED', message: '已归档工作流不能修改。' });
+    if (dto.name !== undefined) {
+      const existing = await this.database.client.workflow.findFirst({
+        where: {
+          applicationId: workflow.applicationId,
+          name: dto.name.trim(),
+          deletedAt: null,
+          id: { not: workflow.id },
+        },
+        select: { id: true },
+      });
+      if (existing)
+        throw new ConflictException({
+          code: 'WORKFLOW_NAME_EXISTS',
+          message: '工作空间中已存在同名工作流',
+        });
+    }
     try {
-      return await this.database.client.workflow.update({
-        where: { id: workflow.id },
+      const updated = await this.database.client.workflow.updateMany({
+        where: { id: workflow.id, workspaceId, deletedAt: null },
         data: {
           ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
           ...(dto.description !== undefined
             ? { description: dto.description?.trim() || null }
             : {}),
         },
-        include: { application: { select: { id: true, name: true } } },
       });
+      if (!updated.count) throw this.workflowNotFound();
+      return this.get(workspaceId, workflowId);
     } catch (error) {
       if (isUniqueConflict(error))
         throw new ConflictException({
           code: 'WORKFLOW_NAME_EXISTS',
-          message: '该应用中已存在同名工作流。',
+          message: '工作空间中已存在同名工作流',
         });
       throw error;
     }
@@ -190,6 +224,7 @@ export class WorkflowsService {
       where: {
         id: workflowId,
         workspaceId,
+        deletedAt: null,
         draftRevision: dto.expectedRevision,
         status: { not: 'archived' },
       },
@@ -203,11 +238,10 @@ export class WorkflowsService {
     });
     if (result.count !== 1) {
       const current = await this.database.client.workflow.findFirst({
-        where: { id: workflowId, workspaceId },
+        where: { id: workflowId, workspaceId, deletedAt: null },
         select: { draftRevision: true },
       });
-      if (!current)
-        throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '未找到该工作流。' });
+      if (!current) throw this.workflowNotFound();
       throw new ConflictException({
         code: 'DRAFT_REVISION_CONFLICT',
         message: '草稿已被其他请求更新，请重新加载后再保存。',
@@ -226,6 +260,14 @@ export class WorkflowsService {
     definition.workflowId = id;
     try {
       return await this.database.client.$transaction(async (transaction) => {
+        const sourceLock = await transaction.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "Workflow"
+          WHERE "id" = ${workflowId}::uuid
+            AND "workspaceId" = ${workspaceId}::uuid
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `;
+        if (!sourceLock.length) throw this.workflowNotFound();
         const lockedApplication = await transaction.application.updateMany({
           where: { id: source.applicationId, workspaceId, archivedAt: null },
           data: { updatedAt: new Date() },
@@ -234,6 +276,15 @@ export class WorkflowsService {
           throw new ConflictException({
             code: 'APPLICATION_ARCHIVED',
             message: '已归档应用不能管理工作流。',
+          });
+        const existing = await transaction.workflow.findFirst({
+          where: { applicationId: source.applicationId, name: dto.name.trim(), deletedAt: null },
+          select: { id: true },
+        });
+        if (existing)
+          throw new ConflictException({
+            code: 'WORKFLOW_NAME_EXISTS',
+            message: '工作空间中已存在同名工作流',
           });
         return transaction.workflow.create({
           data: {
@@ -255,7 +306,7 @@ export class WorkflowsService {
       if (isUniqueConflict(error))
         throw new ConflictException({
           code: 'WORKFLOW_NAME_EXISTS',
-          message: '该应用中已存在同名工作流。',
+          message: '工作空间中已存在同名工作流',
         });
       throw error;
     }
@@ -263,11 +314,41 @@ export class WorkflowsService {
 
   async archive(workspaceId: string, workflowId: string) {
     const workflow = await this.get(workspaceId, workflowId);
-    if (workflow.status === 'archived') return workflow;
-    return this.database.client.workflow.update({
-      where: { id: workflowId },
+    if (workflow.status === 'archived') return this.get(workspaceId, workflowId);
+    const updated = await this.database.client.workflow.updateMany({
+      where: { id: workflowId, workspaceId, deletedAt: null, status: { not: 'archived' } },
       data: { status: 'archived' },
-      include: { application: { select: { id: true, name: true } } },
+    });
+    if (!updated.count) return this.get(workspaceId, workflowId);
+    return this.get(workspaceId, workflowId);
+  }
+
+  async restore(workspaceId: string, workflowId: string) {
+    const workflow = await this.get(workspaceId, workflowId);
+    if (workflow.status !== 'archived') return this.get(workspaceId, workflowId);
+    await this.assertApplication(workspaceId, workflow.applicationId);
+    const updated = await this.database.client.workflow.updateMany({
+      where: { id: workflowId, workspaceId, deletedAt: null, status: 'archived' },
+      data: { status: 'draft' },
+    });
+    if (!updated.count) return this.get(workspaceId, workflowId);
+    return this.get(workspaceId, workflowId);
+  }
+
+  async delete(workspaceId: string, workflowId: string) {
+    const deletedAt = new Date();
+    const result = await this.database.client.workflow.updateMany({
+      where: { id: workflowId, workspaceId, deletedAt: null },
+      data: { deletedAt },
+    });
+    if (result.count !== 1) throw this.workflowNotFound();
+    return { id: workflowId, deletedAt };
+  }
+
+  private workflowNotFound() {
+    return new NotFoundException({
+      code: 'WORKFLOW_NOT_FOUND',
+      message: '工作流不存在或已删除。',
     });
   }
 }

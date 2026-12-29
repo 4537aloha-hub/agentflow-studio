@@ -315,8 +315,8 @@ export async function processRun(
   )
     throw new Error('Approval checkpoint does not match the immutable run snapshot.');
   const resume = approvalRows[0];
-  const executeLlm = createLlmExecution(db, attempt, profile);
-  const executeLlmCall = createLlmCallExecution(db, attempt, profile);
+  const executeLlm = createLlmExecution(db, attempt, profile, candidate.workspaceId);
+  const executeLlmCall = createLlmCallExecution(db, attempt, profile, candidate.workspaceId);
   const executeHttp = httpClient
     ? createHttpExecution(db, attempt, httpClient, profile?.apiKey)
     : undefined;

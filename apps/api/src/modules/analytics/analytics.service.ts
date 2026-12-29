@@ -132,6 +132,7 @@ function buildWhereClause(
   return {
     workspaceId,
     ...(workflowId ? { workflowId } : {}),
+    workflow: { is: { deletedAt: null } },
     createdAt,
   };
 }
@@ -151,7 +152,7 @@ export class AnalyticsService {
     const where = buildWhereClause(workspaceId, window, query.workflowId);
     const [workflows, runs] = await Promise.all([
       client.workflow.findMany({
-        where: { workspaceId },
+        where: { workspaceId, deletedAt: null },
         select: { id: true, name: true, status: true },
         orderBy: [{ updatedAt: 'desc' }, { name: 'asc' }],
       }),

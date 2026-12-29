@@ -21,8 +21,8 @@ export class WorkflowListQueryDto {
   @MaxLength(160)
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   search?: string;
-  @IsOptional() @IsIn(['draft', 'published', 'archived', 'all']) status:
-    'draft' | 'published' | 'archived' | 'all' = 'all';
+  @IsOptional() @IsIn(['draft', 'published', 'archived', 'active', 'all']) status:
+    'draft' | 'published' | 'archived' | 'active' | 'all' = 'all';
   @IsOptional() @IsUUID() applicationId?: string;
   @IsOptional() @IsIn(['name', 'createdAt', 'updatedAt']) sortBy:
     'name' | 'createdAt' | 'updatedAt' = 'updatedAt';

@@ -21,7 +21,7 @@ export interface WorkflowListParams {
   page?: number;
   pageSize?: number;
   search?: string;
-  status?: 'draft' | 'published' | 'archived' | 'all';
+  status?: 'draft' | 'published' | 'archived' | 'active' | 'all';
   applicationId?: string;
   sortBy?: 'name' | 'createdAt' | 'updatedAt';
   order?: 'asc' | 'desc';
@@ -214,6 +214,20 @@ export function archiveWorkflow(workspaceId: string, workflowId: string) {
   return apiRequest<WorkflowRecord>(
     `/workspaces/${encodeURIComponent(workspaceId)}/workflows/${encodeURIComponent(workflowId)}/archive`,
     { method: 'POST' },
+  );
+}
+
+export function restoreWorkflow(workspaceId: string, workflowId: string) {
+  return apiRequest<WorkflowRecord>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/workflows/${encodeURIComponent(workflowId)}/restore`,
+    { method: 'POST' },
+  );
+}
+
+export function deleteWorkflow(workspaceId: string, workflowId: string) {
+  return apiRequest<{ id: string; deletedAt: string }>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/workflows/${encodeURIComponent(workflowId)}`,
+    { method: 'DELETE' },
   );
 }
 

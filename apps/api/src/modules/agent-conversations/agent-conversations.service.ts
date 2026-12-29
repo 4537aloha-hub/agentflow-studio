@@ -96,6 +96,7 @@ export class AgentConversationsService {
     const rows = await this.database.client.workflow.findMany({
       where: {
         workspaceId,
+        deletedAt: null,
         status: { not: 'archived' },
         application: { archivedAt: null },
       },
@@ -128,7 +129,12 @@ export class AgentConversationsService {
 
   async create(workspaceId: string, userId: string, dto: CreateAgentConversationDto) {
     const workflow = await this.database.client.workflow.findFirst({
-      where: { id: dto.workflowId, workspaceId, status: { not: 'archived' } },
+      where: {
+        id: dto.workflowId,
+        workspaceId,
+        deletedAt: null,
+        status: { not: 'archived' },
+      },
       select: {
         id: true,
         applicationId: true,
@@ -138,7 +144,10 @@ export class AgentConversationsService {
       },
     });
     if (!workflow || workflow.application.archivedAt)
-      throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '工作流不存在。' });
+      throw new NotFoundException({
+        code: 'WORKFLOW_NOT_FOUND',
+        message: '工作流不存在或已删除。',
+      });
     const inputName = chatInputName(workflow.draftDefinition, workflow.id);
     if (!inputName)
       throw new UnprocessableEntityException({

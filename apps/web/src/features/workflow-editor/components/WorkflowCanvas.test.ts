@@ -27,6 +27,8 @@ describe('WorkflowCanvas', () => {
 
     expect(wrapper.find('.vue-flow').exists()).toBe(true);
     expect(wrapper.find('.vue-flow__controls').exists()).toBe(true);
+    expect(wrapper.find('.vue-flow__minimap').exists()).toBe(false);
+    await wrapper.get('button[aria-label="显示或隐藏小地图"]').trigger('click');
     expect(wrapper.find('.vue-flow__minimap').exists()).toBe(true);
     wrapper.unmount();
   });
@@ -55,7 +57,8 @@ describe('WorkflowCanvas', () => {
     expect(renderedNodes[3]?.findAll('.workflow-node__handle--output')).toHaveLength(2);
     expect(renderedNodes[3]?.text()).toContain('True');
     expect(renderedNodes[3]?.text()).toContain('False');
-    expect(wrapper.text()).toContain('仅编辑 · 未执行');
+    expect(wrapper.findAll('.node-led--idle')).toHaveLength(8);
+    expect(wrapper.text()).not.toContain('仅编辑 · 未执行');
     wrapper.unmount();
   });
 });

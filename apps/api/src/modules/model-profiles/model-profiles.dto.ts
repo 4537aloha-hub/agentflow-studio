@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -172,4 +173,39 @@ export class UpdateModelProfileDto {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+}
+
+export class TestModelConnectionDto {
+  @IsOptional()
+  @IsUUID()
+  profileId?: string;
+
+  @IsIn(MODEL_PROVIDER_TYPES)
+  provider!: ModelProviderType;
+
+  @Transform(trimString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  @Matches(/^[A-Za-z0-9._:/-]{1,160}$/)
+  model!: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(500)
+  baseUrl?: string | null;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(500)
+  apiKey?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1000)
+  @Max(45_000)
+  timeoutMs?: number;
 }

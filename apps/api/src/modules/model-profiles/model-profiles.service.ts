@@ -14,7 +14,11 @@ import type {
 } from '@agentflow/shared-types';
 import { API_ENVIRONMENT, type ApiEnvironment } from '../../config/environment.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import type { CreateModelProfileDto, UpdateModelProfileDto } from './model-profiles.dto.js';
+import type {
+  CreateModelProfileDto,
+  TestModelConnectionDto,
+  UpdateModelProfileDto,
+} from './model-profiles.dto.js';
 import {
   decryptModelApiKey,
   encryptModelApiKey,
@@ -306,6 +310,84 @@ export class ModelProfilesService {
       });
     }
     await this.database.client.modelProfile.delete({ where: { id: existing.id } });
+  }
+
+  async testDraftConnection(
+    workspaceId: string,
+    dto: TestModelConnectionDto,
+  ): Promise<ModelProfileTestResult> {
+    const startedAt = Date.now();
+    const testedAt = new Date();
+    const result = (ok: boolean, message: string): ModelProfileTestResult => ({
+      ok,
+      provider: dto.provider,
+      model: dto.model,
+      latencyMs: Math.max(1, Date.now() - startedAt),
+      status: ok ? 'ok' : 'failed',
+      message,
+      testedAt: testedAt.toISOString(),
+    });
+
+    if (dto.provider === 'mock') {
+      return result(true, `Mock 模拟配置有效（模型：${dto.model}），未发起外部请求。`);
+    }
+    if (!dto.baseUrl?.trim()) return result(false, '请填写接口地址。');
+
+    const checked = validateModelBaseUrl(dto.baseUrl, {
+      allowLoopbackInTest: this.allowLoopbackInTest(),
+    });
+    if (!checked.ok) {
+      throw new UnprocessableEntityException({
+        code: 'INVALID_MODEL_BASE_URL',
+        message: checked.message,
+      });
+    }
+
+    let plainKey = dto.apiKey?.trim() ?? '';
+    if (!plainKey && dto.profileId) {
+      const savedProfile = await this.database.client.modelProfile.findFirst({
+        where: { id: dto.profileId, workspaceId, provider: 'openai_compatible' },
+        select: { apiKeyEncrypted: true },
+      });
+      if (savedProfile?.apiKeyEncrypted) {
+        try {
+          plainKey = decryptModelApiKey(savedProfile.apiKeyEncrypted, this.environment.jwtSecret);
+        } catch {
+          return result(false, '服务端密钥解密失败，请重新录入 API Key。');
+        }
+      }
+    }
+    if (!plainKey) return result(false, '请填写 API Key。');
+    if (/[\r\n]/.test(plainKey)) {
+      throw new BadRequestException({
+        code: 'INVALID_API_KEY',
+        message: 'API Key 不能包含换行符。',
+      });
+    }
+
+    try {
+      const response = await fetch(`${checked.normalizedUrl}/models`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${plainKey}`,
+          Accept: 'application/json',
+        },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(Math.min(dto.timeoutMs ?? 15_000, 8_000)),
+      });
+      if (response.ok) {
+        return result(
+          true,
+          `接口可达；模型 ID「${dto.model}」格式有效（HTTP ${response.status}）。`,
+        );
+      }
+      if (response.status === 401 || response.status === 403) {
+        return result(false, `供应商拒绝认证（HTTP ${response.status}），请检查 API Key。`);
+      }
+      return result(false, `供应商返回异常状态（HTTP ${response.status}）。`);
+    } catch {
+      return result(false, '无法连接模型供应商端点（超时或网络不可达）。');
+    }
   }
 
   async testConnection(workspaceId: string, profileId: string): Promise<ModelProfileTestResult> {

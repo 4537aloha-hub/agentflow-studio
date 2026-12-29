@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import type { RouterHistory } from 'vue-router';
-import { useAuthStore } from '@/stores/auth';
+import { setUnauthorizedRedirectHandler, useAuthStore } from '@/stores/auth';
 
 function safeRedirect(value: unknown): string {
   if (
@@ -14,12 +14,29 @@ function safeRedirect(value: unknown): string {
   return '/';
 }
 
+function resolveAuthRedirect(redirectValue: unknown, templateValue: unknown): string {
+  const base = safeRedirect(redirectValue);
+  if (typeof templateValue === 'string' && templateValue.trim().length > 0) {
+    if (!base.includes('template=')) {
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}template=${encodeURIComponent(templateValue.trim())}`;
+    }
+  }
+  return base;
+}
+
 export function createAppRouter(
   history: RouterHistory = createWebHistory(import.meta.env.BASE_URL),
 ) {
   const router = createRouter({
     history,
     routes: [
+      {
+        path: '/landing',
+        name: 'landing',
+        component: () => import('@/features/landing/LandingPage.vue'),
+        meta: { title: 'AgentFlow Studio', standalone: true },
+      },
       {
         path: '/apps/:slug',
         name: 'published-webapp',
@@ -41,8 +58,8 @@ export function createAppRouter(
       {
         path: '/',
         name: 'dashboard',
-        component: () => import('@/views/HomeView.vue'),
-        meta: { title: '工作台', requiresAuth: true },
+        component: () => import('@/features/studio/pages/StudioPage.vue'),
+        meta: { title: '工作室', requiresAuth: true },
       },
       {
         path: '/applications',
@@ -58,9 +75,7 @@ export function createAppRouter(
       },
       {
         path: '/workflows',
-        name: 'workflows',
-        component: () => import('@/features/workflows/pages/WorkflowListPage.vue'),
-        meta: { title: '工作流', requiresAuth: true },
+        redirect: '/',
       },
       {
         path: '/workflows/:workflowId/editor',
@@ -123,16 +138,26 @@ export function createAppRouter(
         meta: { title: '知识库详情', requiresAuth: true },
       },
       {
+        path: '/settings',
+        name: 'settings-center',
+        component: () => import('@/features/settings/SettingsCenterPage.vue'),
+        meta: { title: '设置中心', requiresAuth: true },
+      },
+      {
         path: '/settings/workspace',
         name: 'workspace-settings',
-        component: () => import('@/features/workspaces/pages/WorkspaceSettingsPage.vue'),
-        meta: { title: '工作空间设置', requiresAuth: true },
+        redirect: { path: '/settings', query: { card: 'space' } },
       },
       {
         path: '/settings/members',
         name: 'workspace-members',
-        component: () => import('@/features/workspaces/pages/WorkspaceMembersPage.vue'),
-        meta: { title: '成员管理', requiresAuth: true },
+        redirect: { path: '/settings', query: { card: 'space' } },
+      },
+      {
+        path: '/invite/:token',
+        name: 'invite-accept',
+        component: () => import('@/features/settings/InviteAcceptPage.vue'),
+        meta: { title: '加入工作空间', standalone: true },
       },
       {
         path: '/:pathMatch(.*)*',
@@ -143,26 +168,33 @@ export function createAppRouter(
     ],
   });
 
-  router.beforeEach(async (to) => {
+  setUnauthorizedRedirectHandler(() => {
+    const current = router.currentRoute.value;
+    if (current.name === 'login' || current.name === 'register' || current.meta.standalone) {
+      return;
+    }
+    const redirect = current.fullPath && current.fullPath !== '/login' ? current.fullPath : '/';
+    void router.replace({ name: 'login', query: { redirect } });
+  });
+
+  router.beforeEach((to) => {
     const auth = useAuthStore();
-    await auth.initialize();
+    auth.initialize();
+    const authenticated = auth.hasValidSession();
 
     if (to.meta.standalone) {
       return true;
     }
-    if (to.meta.public && auth.isAuthenticated) {
-      return safeRedirect(to.query.redirect);
+    if (to.meta.public && authenticated) {
+      return resolveAuthRedirect(to.query.redirect, to.query.template);
     }
-    if (to.meta.requiresAuth && !auth.isAuthenticated) {
+    if (to.meta.requiresAuth && !authenticated) {
+      if (to.path === '/' && !to.query.template) {
+        return { name: 'landing' };
+      }
       return { name: 'login', query: { redirect: to.fullPath } };
     }
     return true;
-  });
-
-  router.afterEach((to) => {
-    if (typeof document === 'undefined') return;
-    const title = typeof to.meta.title === 'string' ? to.meta.title : '工作台';
-    document.title = `${title} · AgentFlow Studio`;
   });
 
   return router;

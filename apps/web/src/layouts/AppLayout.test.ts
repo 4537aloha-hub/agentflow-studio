@@ -2,29 +2,13 @@ import { createPinia, setActivePinia } from 'pinia';
 import { mount, flushPromises } from '@vue/test-utils';
 import { h } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import AppLayout from './AppLayout.vue';
 import { useSystemHealthStore } from '@/stores/system-health';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspaces';
 
 const dashboardStub = { render: () => h('div', 'dashboard slot') };
-
-function setMatchMedia(matches: boolean) {
-  Object.defineProperty(window, 'matchMedia', {
-    configurable: true,
-    value: vi.fn((media: string) => ({
-      matches,
-      media,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(() => false),
-    })),
-  });
-}
 
 async function mountLayout() {
   const pinia = createPinia();
@@ -52,7 +36,7 @@ async function mountLayout() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', component: dashboardStub, meta: { title: '工作台' } },
+      { path: '/', name: 'dashboard', component: dashboardStub, meta: { title: '工作台' } },
       {
         path: '/applications',
         name: 'applications',
@@ -64,6 +48,12 @@ async function mountLayout() {
         name: 'application-detail',
         component: dashboardStub,
         meta: { title: '应用详情' },
+      },
+      {
+        path: '/knowledge',
+        name: 'knowledge-list',
+        component: dashboardStub,
+        meta: { title: '知识库' },
       },
       {
         path: '/workflows',
@@ -78,6 +68,12 @@ async function mountLayout() {
         meta: { title: '工作流详情' },
       },
       {
+        path: '/agent',
+        name: 'agent-workbench',
+        component: dashboardStub,
+        meta: { title: 'Agent 会话' },
+      },
+      {
         path: '/models',
         name: 'models',
         component: dashboardStub,
@@ -90,10 +86,28 @@ async function mountLayout() {
         meta: { title: '工具与 MCP' },
       },
       {
+        path: '/runs',
+        name: 'run-debug',
+        component: dashboardStub,
+        meta: { title: '运行调试' },
+      },
+      {
         path: '/analytics',
         name: 'analytics',
         component: dashboardStub,
         meta: { title: '运行分析' },
+      },
+      {
+        path: '/settings/workspace',
+        name: 'workspace-settings',
+        component: dashboardStub,
+        meta: { title: '工作空间设置' },
+      },
+      {
+        path: '/settings/members',
+        name: 'workspace-members',
+        component: dashboardStub,
+        meta: { title: '成员管理' },
       },
     ],
   });
@@ -105,46 +119,60 @@ async function mountLayout() {
 }
 
 describe('AppLayout', () => {
-  beforeEach(() => setMatchMedia(false));
-
-  it('renders the shell, breadcrumbs, and active navigation item', async () => {
+  it('renders the dynamic single top bar with 3 global entries and no bottom dock', async () => {
     const { wrapper } = await mountLayout();
 
-    expect(wrapper.get('.sidebar-brand').text()).toContain('AgentFlow Studio');
-    expect(wrapper.get('.header-breadcrumbs__current').text()).toBe('工作台');
-    expect(wrapper.get('.sidebar-item--active').text()).toContain('工作台');
-    expect(wrapper.find('.sidebar-item--active').attributes('aria-current')).toBe('page');
-    expect(wrapper.text()).toContain('Test User');
-    expect(wrapper.text()).toContain('测试工作空间');
+    expect(wrapper.get('.topbar-brand').text()).toContain('AgentFlow Studio');
+    expect(wrapper.get('.workspace-pill').text()).toContain('测试工作空间');
+    expect(wrapper.get('.workspace-pill').text()).toContain('OWNER');
+    expect(wrapper.get('.account-pill').text()).toContain('Test User');
+    expect(wrapper.findAll('.topbar-nav-tab')).toHaveLength(3);
+    expect(wrapper.find('.dock-item').exists()).toBe(false);
+    expect(wrapper.find('.guard-pill').exists()).toBe(true);
+    expect(wrapper.find('.topbar-cmd-btn').exists()).toBe(true);
     expect(wrapper.text()).toContain('dashboard slot');
     wrapper.unmount();
   });
 
-  it('collapses on desktop and opens a closable drawer on narrow screens', async () => {
-    const { wrapper } = await mountLayout();
-    await wrapper.get('button[aria-label="折叠主导航"]').trigger('click');
-    expect(wrapper.get('.app-shell').classes()).toContain('app-shell--collapsed');
-    wrapper.unmount();
-
-    setMatchMedia(true);
-    const mobile = await mountLayout();
-    await mobile.wrapper.get('button[aria-label="折叠主导航"]').trigger('click');
-    expect(mobile.wrapper.get('#app-sidebar').classes()).toContain('app-sidebar--mobile-open');
-    await mobile.wrapper.get('button[aria-label="关闭导航菜单"]').trigger('click');
-    expect(mobile.wrapper.find('.mobile-nav-backdrop').exists()).toBe(false);
-    mobile.wrapper.unmount();
-  });
-
-  it('activates the application and workflow navigation for detail routes', async () => {
+  it('activates the matching global top bar tab across routes', async () => {
     const { wrapper, router } = await mountLayout();
-    await router.push('/applications/application-test');
+
+    await router.push('/knowledge');
     await flushPromises();
-    expect(wrapper.get('.sidebar-item--active').text()).toContain('AI 应用');
-    expect(wrapper.get('.header-breadcrumbs__current').text()).toBe('应用详情');
+    expect(wrapper.get('.topbar-nav-tab--active').text()).toContain('知识库');
+    expect(wrapper.get('.topbar-nav-tab--active').attributes('aria-current')).toBe('page');
+
     await router.push('/workflows/workflow-test');
     await flushPromises();
-    expect(wrapper.get('.sidebar-item--active').text()).toContain('工作流');
-    expect(wrapper.get('.header-breadcrumbs__current').text()).toBe('工作流详情');
+    expect(wrapper.get('.topbar-nav-tab--active').text()).toContain('工作室');
+
+    await router.push('/models');
+    await flushPromises();
+    expect(wrapper.get('.topbar-nav-tab--active').text()).toContain('模型与工具');
+
+    await router.push('/tools');
+    await flushPromises();
+    expect(wrapper.get('.topbar-nav-tab--active').text()).toContain('模型与工具');
+
+    wrapper.unmount();
+  });
+
+  it('opens the command palette from the topbar button and toggles health popover only on alert', async () => {
+    const { wrapper } = await mountLayout();
+
+    expect(wrapper.find('.health-pill').exists()).toBe(false);
+
+    const health = useSystemHealthStore();
+    health.redis = 'unavailable';
+    await flushPromises();
+
+    await wrapper.get('.health-pill').trigger('click');
+    expect(wrapper.text()).toContain('API 服务');
+    expect(wrapper.text()).toContain('PostgreSQL');
+    expect(wrapper.text()).toContain('Redis');
+
+    await wrapper.get('.topbar-cmd-btn').trigger('click');
+    expect(document.body.textContent).toContain('空间画布');
     wrapper.unmount();
   });
 });

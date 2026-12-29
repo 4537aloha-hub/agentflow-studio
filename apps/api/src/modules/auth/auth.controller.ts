@@ -5,6 +5,7 @@ import {
   Header,
   HttpCode,
   Inject,
+  Patch,
   Post,
   Req,
   Res,
@@ -16,7 +17,7 @@ import { API_ENVIRONMENT, type ApiEnvironment } from '../../config/environment.j
 import { CurrentUser, Public } from '../../common/auth.decorators.js';
 import type { AuthPrincipal } from '../../common/authenticated-request.js';
 import { AuthService } from './auth.service.js';
-import { LoginDto, RegisterDto } from './auth.dto.js';
+import { ChangePasswordDto, LoginDto, RegisterDto, UpdateProfileDto } from './auth.dto.js';
 
 const REFRESH_COOKIE = 'agentflow_refresh';
 const COOKIE_PATH = '/api/auth';
@@ -87,6 +88,22 @@ export class AuthController {
   @Get('me')
   getMe(@CurrentUser() user: AuthPrincipal) {
     return this.authService.getCurrentUser(user.userId);
+  }
+
+  @Header('Cache-Control', 'no-store')
+  @Patch('me')
+  updateMe(@CurrentUser() user: AuthPrincipal, @Body() dto: UpdateProfileDto) {
+    return this.authService.updateProfile(user.userId, dto);
+  }
+
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  @Post('change-password')
+  async changePassword(
+    @CurrentUser() user: AuthPrincipal,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<void> {
+    await this.authService.changePassword(user.userId, dto);
   }
 
   private cookieOptions(): CookieOptions {

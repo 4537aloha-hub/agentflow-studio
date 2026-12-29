@@ -86,7 +86,6 @@ function toTokenSummary(token: {
     createdAt: token.createdAt.toISOString(),
   };
 }
-
 function toAuditItem(log: {
   id: string;
   workflowVersionId: string | null;
@@ -134,7 +133,11 @@ export class PublishedAppsService {
 
   private evaluateAvailability(app: {
     enabled: boolean;
-    workflow: { status: string; application: { archivedAt: Date | null } };
+    workflow: {
+      status: string;
+      deletedAt: Date | null;
+      application: { archivedAt: Date | null };
+    };
     workflowVersion: { id: string; definition: Prisma.JsonValue } | null;
     workflowId: string;
   }): { available: boolean; unavailableReason: string | null; inputsSchema: JsonSchema | null } {
@@ -142,6 +145,13 @@ export class PublishedAppsService {
       return {
         available: false,
         unavailableReason: '该已发布 WebApp 当前已被管理员停用。',
+        inputsSchema: null,
+      };
+    }
+    if (app.workflow.deletedAt) {
+      return {
+        available: false,
+        unavailableReason: '所属工作流已删除，当前发布版本不可用。',
         inputsSchema: null,
       };
     }
@@ -223,7 +233,7 @@ export class PublishedAppsService {
     ];
     if (datasetIds.length > 0) {
       const datasets = await this.database.client.dataset.findMany({
-        where: { id: { in: datasetIds } },
+        where: { id: { in: datasetIds }, deletedAt: null },
         select: { id: true, workspaceId: true },
       });
       if (datasets.some((dataset) => dataset.workspaceId !== workspaceId)) {
@@ -247,16 +257,25 @@ export class PublishedAppsService {
     workflowId: string,
   ): Promise<PublishedAppConfigRecord | null> {
     const workflow = await this.database.client.workflow.findFirst({
-      where: { id: workflowId, workspaceId },
+      where: { id: workflowId, workspaceId, deletedAt: null },
       select: { id: true },
     });
     if (!workflow) {
-      throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '工作流不存在。' });
+      throw new NotFoundException({
+        code: 'WORKFLOW_NOT_FOUND',
+        message: '工作流不存在或已删除。',
+      });
     }
     const app = await this.database.client.publishedApp.findFirst({
-      where: { workflowId, workspaceId },
+      where: { workflowId, workspaceId, workflow: { deletedAt: null } },
       include: {
-        workflow: { select: { status: true, application: { select: { archivedAt: true } } } },
+        workflow: {
+          select: {
+            status: true,
+            deletedAt: true,
+            application: { select: { archivedAt: true } },
+          },
+        },
         workflowVersion: {
           select: {
             id: true,
@@ -315,7 +334,7 @@ export class PublishedAppsService {
   ): Promise<PublishedAppConfigRecord> {
     const client = this.database.client;
     const workflow = await client.workflow.findFirst({
-      where: { id: workflowId, workspaceId },
+      where: { id: workflowId, workspaceId, deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -324,7 +343,10 @@ export class PublishedAppsService {
       },
     });
     if (!workflow) {
-      throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '工作流不存在。' });
+      throw new NotFoundException({
+        code: 'WORKFLOW_NOT_FOUND',
+        message: '工作流不存在或已删除。',
+      });
     }
     if (workflow.status === 'archived' || workflow.application.archivedAt) {
       throw new ConflictException({
@@ -358,7 +380,7 @@ export class PublishedAppsService {
     );
 
     const existing = await client.publishedApp.findFirst({
-      where: { workflowId, workspaceId },
+      where: { workflowId, workspaceId, workflow: { deletedAt: null } },
       select: { id: true, slug: true, accessMode: true, icon: true, enabled: true },
     });
 
@@ -436,7 +458,7 @@ export class PublishedAppsService {
     dto: CreatePublishedAppTokenDto,
   ): Promise<PublishedAppTokenCreated> {
     const app = await this.database.client.publishedApp.findFirst({
-      where: { workflowId, workspaceId },
+      where: { workflowId, workspaceId, workflow: { deletedAt: null } },
       select: { id: true },
     });
     if (!app) {
@@ -478,7 +500,7 @@ export class PublishedAppsService {
 
   async revokeToken(workspaceId: string, workflowId: string, tokenId: string): Promise<void> {
     const app = await this.database.client.publishedApp.findFirst({
-      where: { workflowId, workspaceId },
+      where: { workflowId, workspaceId, workflow: { deletedAt: null } },
       select: { id: true },
     });
     if (!app) {
@@ -508,7 +530,7 @@ export class PublishedAppsService {
     query: PublishedAppAuditQueryDto,
   ): Promise<PaginatedResult<PublishedAppAuditLogItem>> {
     const app = await this.database.client.publishedApp.findFirst({
-      where: { workflowId, workspaceId },
+      where: { workflowId, workspaceId, workflow: { deletedAt: null } },
       select: { id: true },
     });
     if (!app) {
@@ -719,7 +741,13 @@ export class PublishedAppsService {
     const app = await this.database.client.publishedApp.findUnique({
       where: { slug: normalized },
       include: {
-        workflow: { select: { status: true, application: { select: { archivedAt: true } } } },
+        workflow: {
+          select: {
+            status: true,
+            deletedAt: true,
+            application: { select: { archivedAt: true } },
+          },
+        },
         workflowVersion: {
           select: {
             id: true,

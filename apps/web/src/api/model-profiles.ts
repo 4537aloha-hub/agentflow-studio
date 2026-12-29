@@ -40,6 +40,15 @@ export interface UpdateModelProfilePayload {
   enabled?: boolean;
 }
 
+export interface TestModelConnectionPayload {
+  profileId?: string;
+  provider: ModelProviderType;
+  model: string;
+  baseUrl?: string | null;
+  apiKey?: string;
+  timeoutMs?: number;
+}
+
 export function listModelProfiles(workspaceId: string): Promise<ModelProfileListResponse> {
   return apiRequest<ModelProfileListResponse>(
     `/workspaces/${encodeURIComponent(workspaceId)}/model-profiles`,
@@ -90,6 +99,19 @@ export function testModelProfile(
     `/workspaces/${encodeURIComponent(workspaceId)}/model-profiles/${encodeURIComponent(profileId)}/test`,
     {
       method: 'POST',
+    },
+  );
+}
+
+export function testModelConnectionDraft(
+  workspaceId: string,
+  payload: TestModelConnectionPayload,
+): Promise<ModelProfileTestResult> {
+  return apiRequest<ModelProfileTestResult>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/model-profiles/test-connection`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
     },
   );
 }

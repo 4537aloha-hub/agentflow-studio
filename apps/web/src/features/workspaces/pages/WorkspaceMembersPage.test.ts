@@ -72,15 +72,17 @@ describe('WorkspaceMembersPage', () => {
   it('shows member-management controls only to an owner', async () => {
     const ownerPage = await mountPage('owner');
     expect(ownerPage.find('.member-add-form').exists()).toBe(true);
-    expect(ownerPage.find('select[aria-label="viewer@example.test 的工作空间角色"]').exists()).toBe(
-      true,
-    );
+    expect(
+      ownerPage.find('[role="combobox"][aria-label="viewer@example.test 的工作空间角色"]').exists(),
+    ).toBe(true);
     ownerPage.unmount();
 
     const viewerPage = await mountPage('viewer');
     expect(viewerPage.find('.member-add-form').exists()).toBe(false);
     expect(
-      viewerPage.find('select[aria-label="viewer@example.test 的工作空间角色"]').exists(),
+      viewerPage
+        .find('[role="combobox"][aria-label="viewer@example.test 的工作空间角色"]')
+        .exists(),
     ).toBe(false);
     expect(viewerPage.text()).toContain('VIEWER');
     viewerPage.unmount();

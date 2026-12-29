@@ -7,6 +7,8 @@ export interface DatasetRecord {
   name: string;
   description: string | null;
   documentCount: number;
+  workflowRefCount?: number;
+  workflowReferences?: Array<{ id: string; name: string }>;
   createdAt: string;
   updatedAt: string;
 }
@@ -211,6 +213,13 @@ export async function downloadDocument(workspaceId: string, datasetId: string, d
 export function deleteDocument(workspaceId: string, datasetId: string, documentId: string) {
   return apiRequest<void>(
     `${root(workspaceId)}/datasets/${encodeURIComponent(datasetId)}/documents/${encodeURIComponent(documentId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function deleteDataset(workspaceId: string, datasetId: string) {
+  return apiRequest<{ id: string; name: string; deletedAt: string }>(
+    `${root(workspaceId)}/datasets/${encodeURIComponent(datasetId)}`,
     { method: 'DELETE' },
   );
 }

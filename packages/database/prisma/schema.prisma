@@ -116,11 +116,15 @@ model User {
   id                    String              @id @default(uuid()) @db.Uuid
   email                 String              @unique @db.VarChar(320)
   displayName           String?             @db.VarChar(160)
+  bio                   String?             @db.VarChar(200)
+  avatarUrl             String?             @db.Text
+  avatarColor           String?             @db.VarChar(32)
   passwordHash          String?             @db.VarChar(255)
   createdAt             DateTime            @default(now()) @db.Timestamptz(6)
   updatedAt             DateTime            @updatedAt @db.Timestamptz(6)
   memberships           WorkspaceMember[]
   refreshTokens         AuthRefreshToken[]
+  createdInvites        WorkspaceInvite[]   @relation("WorkspaceInviteCreator")
   applications          Application[]
   workflows             Workflow[]
   draftUpdatedWorkflows Workflow[]          @relation("WorkflowDraftUpdatedBy")
@@ -161,10 +165,13 @@ model AuthRefreshToken {
 model Workspace {
   id                 String              @id @default(uuid()) @db.Uuid
   name               String              @db.VarChar(160)
+  description        String?             @db.VarChar(500)
   slug               String              @unique @db.VarChar(80)
+  deletedAt          DateTime?           @db.Timestamptz(6)
   createdAt          DateTime            @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @db.Timestamptz(6)
   memberships        WorkspaceMember[]
+  invites            WorkspaceInvite[]
   applications       Application[]
   workflows          Workflow[]
   runs               WorkflowRun[]
@@ -181,6 +188,25 @@ model Workspace {
   mcpCallAudits      McpToolCallAudit[]
 
   @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model WorkspaceInvite {
+  id           String              @id @default(uuid()) @db.Uuid
+  workspaceId  String              @db.Uuid
+  tokenHash    String              @unique @db.Char(64)
+  tokenPreview String              @db.VarChar(16)
+  role         WorkspaceMemberRole @default(viewer)
+  createdById  String              @db.Uuid
+  expiresAt    DateTime            @db.Timestamptz(6)
+  acceptedAt   DateTime?           @db.Timestamptz(6)
+  revokedAt    DateTime?           @db.Timestamptz(6)
+  createdAt    DateTime            @default(now()) @db.Timestamptz(6)
+  workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy    User                @relation("WorkspaceInviteCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([expiresAt])
 }
 
 model WorkspaceMember {
@@ -227,6 +253,7 @@ model Workflow {
   name               String              @db.VarChar(160)
   description        String?             @db.VarChar(2000)
   status             WorkflowStatus      @default(draft)
+  deletedAt          DateTime?           @db.Timestamptz(6)
   draftRevision      Int                 @default(1)
   draftSchemaVersion String              @db.VarChar(32)
   draftDefinition    Json                @db.JsonB
@@ -242,8 +269,9 @@ model Workflow {
   agentConversations AgentConversation[]
   publishedApp       PublishedApp?
 
-  @@unique([applicationId, name])
+  // Partial unique index "Workflow_applicationId_name_active_key" (WHERE "deletedAt" IS NULL) is managed via SQL migration.
   @@index([workspaceId, updatedAt])
+  @@index([workspaceId, deletedAt])
   @@index([applicationId, status])
 }
 
@@ -569,15 +597,17 @@ model Dataset {
   createdById String?    @db.Uuid
   name        String     @db.VarChar(160)
   description String?    @db.VarChar(2000)
+  deletedAt   DateTime?  @db.Timestamptz(6)
   createdAt   DateTime   @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime   @updatedAt @db.Timestamptz(6)
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   createdBy   User?      @relation("DatasetCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "Dataset_createdById_fkey")
   documents   Document[]
 
-  @@unique([workspaceId, name], map: "KnowledgeBase_workspaceId_name_key")
+  // Partial unique index "KnowledgeBase_workspaceId_name_active_key" (WHERE "deletedAt" IS NULL) is managed via SQL migration.
   @@unique([workspaceId, id], map: "Dataset_workspaceId_id_key")
   @@index([workspaceId, updatedAt], map: "KnowledgeBase_workspaceId_updatedAt_idx")
+  @@index([workspaceId, deletedAt], map: "KnowledgeBase_workspaceId_deletedAt_idx")
   @@map("KnowledgeBase")
 }
 

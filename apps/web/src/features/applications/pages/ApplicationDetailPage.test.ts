@@ -111,14 +111,16 @@ describe('ApplicationDetailPage', () => {
       ...application,
       archivedAt: '2026-11-24T01:00:00.000Z',
     });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { useConfirm } = await import('@/composables/useConfirm');
+    const { state, resolveConfirm } = useConfirm();
     const { wrapper, router } = await mountPage();
     await wrapper.get('.button--danger').trigger('click');
     await flushPromises();
-    expect(confirm).toHaveBeenCalledOnce();
+    expect(state.open).toBe(true);
+    resolveConfirm(true);
+    await flushPromises();
     expect(archiveApplication).toHaveBeenCalledWith('workspace-a', 'app-a');
     expect(router.currentRoute.value.name).toBe('applications');
-    confirm.mockRestore();
   });
 
   it('shows read-only state for viewers', async () => {

@@ -23,6 +23,9 @@ import { subscribeRun } from './run-stream';
 import type { ConnectionStatus, RunSummary } from './run-stream';
 import { formatRunTraceId } from '@agentflow/shared-types';
 import type { JsonValue } from '@agentflow/shared-types';
+import AppIcon from '@/components/ui/AppIcon.vue';
+import TactileSelect from '@/components/ui/TactileSelect.vue';
+import type { TactileSelectOption } from '@/components/ui/TactileSelect.vue';
 
 const props = defineProps<{ workspaceId: string; runId: string; canCancel: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -74,6 +77,19 @@ const approvalError = ref('');
 const knowledgeCitations = shallowRef<GroundedCitation[]>([]);
 const knowledgeNotice = ref('');
 const replayBusy = ref(false);
+const copiedField = ref<'runId' | 'traceId' | null>(null);
+
+async function copyTelemetry(field: 'runId' | 'traceId', value: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    copiedField.value = field;
+    window.setTimeout(() => {
+      if (copiedField.value === field) copiedField.value = null;
+    }, 1600);
+  } catch {
+    copiedField.value = null;
+  }
+}
 let knowledgeRequest = 0;
 let replayRequest = 0;
 let replayController: AbortController | undefined;
@@ -191,6 +207,10 @@ const timeline = computed(() =>
     ? normalizedTimeline.value.filter((event) => event.nodeId === filter.value)
     : normalizedTimeline.value,
 );
+const nodeFilterOptions = computed<TactileSelectOption[]>(() => [
+  { value: '', label: '全部节点与运行事件' },
+  ...nodes.value.map((node) => ({ value: node.id, label: node.data.name })),
+]);
 const useVirtualTimeline = computed(() => timeline.value.length > 40);
 const modelMetadata = computed(() => {
   const output = inspectResult.value?.output;
@@ -573,6 +593,17 @@ function locate(nodeId: string, attempt: number | undefined) {
   canvas.value?.focusNode(nodeId);
 }
 
+function formatReadableDuration(startedAt: string | null, finishedAt: string | null): string {
+  if (!startedAt || !finishedAt) return '—';
+  const ms = Math.max(0, new Date(finishedAt).getTime() - new Date(startedAt).getTime());
+  if (Number.isNaN(ms)) return '—';
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(2)} s`;
+  const mins = Math.floor(ms / 60_000);
+  const secs = ((ms % 60_000) / 1000).toFixed(1);
+  return `${mins}m ${secs}s`;
+}
+
 watch(
   () => nodes.value.find((node) => node.selected)?.id,
   (id) => {
@@ -616,65 +647,102 @@ onUnmounted(() => {
     </div>
     <p v-if="!summary && !error && !warning">正在加载运行详情…</p>
     <template v-if="summary">
-      <header class="debug-card">
-        <h2>{{ summary.workflow.name }}</h2>
-        <p aria-live="polite">
-          {{ liveStatus ? runLabels[liveStatus] : '等待同步' }}
-          <span v-if="cancelRequested && liveStatus && !runIsTerminal(liveStatus)">
-            · 取消请求已接受</span
-          >
-          <span v-if="currentConnection === 'reconnecting' || currentConnection === 'offline'">
-            · 连接中断</span
-          >
-        </p>
-        <button
-          v-if="currentConnection === 'offline'"
-          type="button"
-          class="editor-button"
-          @click="connect"
-        >
-          重新连接
-        </button>
-        <button
-          v-if="canCancel && liveStatus && !runIsTerminal(liveStatus)"
-          type="button"
-          class="editor-button"
-          :disabled="cancelPending || cancelRequested"
-          @click="cancel"
-        >
-          取消运行
-        </button>
-        <dl>
-          <dt>Run ID</dt>
-          <dd>{{ summary.runId }}</dd>
-          <dt>Trace ID</dt>
-          <dd>
-            <code>{{ formatRunTraceId(summary.runId) }}</code>
-          </dd>
-          <dt>执行快照</dt>
-          <dd>{{ summary.snapshotId }} · 修订 {{ summary.snapshotRevision }}</dd>
-          <dt>发起者</dt>
-          <dd>{{ summary.createdBy.displayName || summary.createdBy.id }}</dd>
-          <dt>创建 / 开始 / 结束</dt>
-          <dd>
-            {{ timeText(summary.createdAt) }} / {{ timeText(summary.startedAt) }} /
-            {{ timeText(summary.finishedAt) }}
-          </dd>
-          <dt>耗时</dt>
-          <dd>
-            {{
-              summary.startedAt && summary.finishedAt
-                ? `${new Date(summary.finishedAt).getTime() - new Date(summary.startedAt).getTime()} ms`
-                : '—'
-            }}
-          </dd>
-          <dt>节点状态</dt>
-          <dd>
-            {{ statistics.total }} 个 · 成功 {{ statistics.succeeded }} · 失败
-            {{ statistics.failed }} · 跳过 {{ statistics.skipped }}
-          </dd>
-        </dl>
-        <p v-if="summary.error" role="alert">
+      <header class="debug-card debug-header-card">
+        <div class="debug-header-top">
+          <div class="debug-header-title">
+            <h2>{{ summary.workflow.name }}</h2>
+            <span class="debug-rev-pill mono">r{{ summary.snapshotRevision }}</span>
+            <span class="debug-meta-inline">
+              {{ summary.createdBy.displayName || summary.createdBy.id }} ·
+              {{ timeText(summary.createdAt) }}
+            </span>
+          </div>
+          <div class="debug-header-actions">
+            <button
+              v-if="currentConnection === 'offline'"
+              type="button"
+              class="editor-button"
+              @click="connect"
+            >
+              重新连接
+            </button>
+            <button
+              v-if="canCancel && liveStatus && !runIsTerminal(liveStatus)"
+              type="button"
+              class="editor-button"
+              :disabled="cancelPending || cancelRequested"
+              @click="cancel"
+            >
+              取消运行
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 项紧凑核心指标条 -->
+        <div class="telemetry-metric-strip" aria-label="核心遥测指标">
+          <div class="telemetry-metric-cell">
+            <span class="telemetry-metric-label">运行状态</span>
+            <strong class="telemetry-metric-value" aria-live="polite">
+              <span class="telemetry-status-pill" :data-status="liveStatus ?? 'queued'">
+                {{ liveStatus ? runLabels[liveStatus] : '等待同步' }}
+              </span>
+              <small v-if="cancelRequested && liveStatus && !runIsTerminal(liveStatus)">
+                · 取消请求已接受
+              </small>
+              <small v-if="currentConnection === 'reconnecting' || currentConnection === 'offline'">
+                · 连接中断
+              </small>
+            </strong>
+          </div>
+
+          <div class="telemetry-metric-cell">
+            <span class="telemetry-metric-label">总耗时</span>
+            <strong class="telemetry-metric-value mono">
+              {{ formatReadableDuration(summary.startedAt, summary.finishedAt) }}
+            </strong>
+          </div>
+
+          <div class="telemetry-metric-cell">
+            <span class="telemetry-metric-label">节点通过统计</span>
+            <strong class="telemetry-metric-value mono">
+              {{ statistics.succeeded }} / {{ statistics.total }}
+              <small v-if="statistics.failed" class="metric-fail">
+                · 失败 {{ statistics.failed }}
+              </small>
+              <small v-if="statistics.skipped" class="metric-muted">
+                · 跳过 {{ statistics.skipped }}
+              </small>
+            </strong>
+          </div>
+
+          <div class="telemetry-metric-cell telemetry-metric-cell--ids">
+            <span class="telemetry-metric-label">Run ID / Trace ID</span>
+            <div class="telemetry-id-pills">
+              <button
+                type="button"
+                class="telemetry-copy-pill mono"
+                aria-label="复制 Run ID"
+                :title="summary.runId"
+                @click="copyTelemetry('runId', summary.runId)"
+              >
+                <span>{{ summary.runId.slice(0, 10) }}</span>
+                <AppIcon :name="copiedField === 'runId' ? 'check' : 'copy'" :size="12" />
+              </button>
+              <button
+                type="button"
+                class="telemetry-copy-pill mono"
+                aria-label="复制 Trace ID"
+                :title="formatRunTraceId(summary.runId)"
+                @click="copyTelemetry('traceId', formatRunTraceId(summary.runId))"
+              >
+                <span>{{ formatRunTraceId(summary.runId).slice(0, 12) }}</span>
+                <AppIcon :name="copiedField === 'traceId' ? 'check' : 'copy'" :size="12" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <p v-if="summary.error" class="debug-run-error" role="alert">
           {{ summary.error.code }} · {{ summary.error.message }}
           <small>尝试 {{ summary.executionAttempt }} · {{ timeText(summary.finishedAt) }}</small>
         </p>
@@ -882,15 +950,14 @@ onUnmounted(() => {
       <section class="debug-card" aria-label="运行时间线">
         <h3>执行时间线</h3>
         <div class="debug-actions">
-          <label
-            >按节点筛选
-            <select v-model="filter">
-              <option value="">全部节点与运行事件</option>
-              <option v-for="node in nodes" :key="node.id" :value="node.id">
-                {{ node.data.name }}
-              </option>
-            </select></label
-          >
+          <div class="debug-filter-control">
+            <TactileSelect
+              v-model="filter"
+              :options="nodeFilterOptions"
+              size="sm"
+              aria-label="按节点筛选时间线"
+            />
+          </div>
           <button
             class="editor-button editor-button--secondary"
             type="button"
@@ -990,41 +1057,195 @@ onUnmounted(() => {
 <style scoped>
 .run-debug {
   display: grid;
-  gap: 16px;
+  gap: 18px;
   min-width: 0;
 }
 .debug-card {
   min-width: 0;
   border: 1px solid var(--af-color-border);
-  border-radius: 8px;
+  border-radius: var(--af-radius-lg);
   background: var(--af-color-surface);
-  padding: 16px;
+  box-shadow: var(--af-shadow-card);
+  padding: 20px 22px;
   overflow-wrap: anywhere;
 }
 .debug-card h2,
 .debug-card h3 {
   margin-top: 0;
+  color: var(--af-color-text);
+  letter-spacing: -0.015em;
 }
 .debug-columns {
   display: grid;
-  gap: 16px;
-  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.85fr) minmax(290px, 1fr);
 }
 dl {
   display: grid;
-  grid-template-columns: minmax(min-content, 125px) minmax(0, 1fr);
-  gap: 6px 12px;
+  grid-template-columns: minmax(min-content, 132px) minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--af-color-surface-muted);
+  font-size: 13px;
 }
 dt {
   color: var(--af-color-text-subtle);
+  font-weight: 600;
 }
 dd {
   margin: 0;
+  font-family: var(--af-font-mono);
+  font-size: 12.5px;
+  color: var(--af-color-text);
+}
+.debug-header-card {
+  display: grid;
+  gap: 14px;
+}
+.debug-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.debug-header-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.debug-header-title h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.debug-rev-pill {
+  padding: 2px 8px;
+  border-radius: var(--af-radius-pill);
+  background: var(--af-color-surface-muted);
+  border: 1px solid var(--af-color-border);
+  color: var(--af-color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.debug-meta-inline {
+  color: var(--af-color-text-subtle);
+  font-size: 12px;
+}
+.debug-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.telemetry-metric-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.telemetry-metric-cell {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--af-color-border);
+  border-radius: 14px;
+  background: var(--af-color-canvas);
+  min-width: 0;
+}
+.telemetry-metric-label {
+  color: var(--af-color-text-subtle);
+  font-size: 11px;
+  font-weight: 700;
+}
+.telemetry-metric-value {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--af-color-text);
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.telemetry-metric-value small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--af-color-text-muted);
+}
+.metric-fail {
+  color: var(--af-color-danger-border) !important;
+}
+.metric-muted {
+  color: var(--af-color-text-subtle) !important;
+}
+.telemetry-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--af-radius-pill);
+  background: var(--af-color-surface-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.telemetry-status-pill[data-status='succeeded'] {
+  background: var(--af-color-success-soft);
+  color: var(--af-color-success-border);
+}
+.telemetry-status-pill[data-status='failed'] {
+  background: var(--af-color-danger-soft);
+  color: var(--af-color-danger-border);
+}
+.telemetry-status-pill[data-status='running'],
+.telemetry-status-pill[data-status='queued'] {
+  background: var(--af-color-primary-soft);
+  color: var(--af-color-primary-hover);
+}
+.telemetry-status-pill[data-status='waiting_approval'] {
+  background: var(--af-color-warning-soft);
+  color: var(--af-color-warning-border);
+}
+.telemetry-id-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.debug-run-error {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--af-color-danger-soft-border);
+  border-radius: 12px;
+  background: var(--af-color-danger-soft);
+  color: var(--af-color-danger-border);
+  font-size: 12.5px;
+}
+@media (max-width: 1100px) {
+  .telemetry-metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.telemetry-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--af-color-border-strong);
+  border-radius: var(--af-radius-pill);
+  background: #ffffff;
+  color: var(--af-color-text-secondary);
+  font-family: var(--af-font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.telemetry-copy-pill:hover {
+  border-color: var(--af-color-primary-soft-border);
+  color: var(--af-color-primary-hover);
 }
 .snapshot-canvas {
   display: flex;
-  height: 360px;
+  height: 400px;
   border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-md);
+  overflow: hidden;
   position: relative;
 }
 .snapshot-canvas :deep(.workflow-canvas-surface) {
@@ -1036,17 +1257,31 @@ dd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+.debug-filter-control {
+  min-width: 210px;
 }
 .timeline {
+  display: grid;
+  gap: 6px;
   list-style: none;
   padding: 0;
-  margin: 10px 0 0;
+  margin: 14px 0 0;
 }
 .timeline li,
 .virtual-timeline-item {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--af-color-border);
+  padding: 9px 12px;
+  border: 1px solid var(--af-color-border);
+  border-radius: 12px;
+  background: var(--af-color-surface-muted);
+  font-size: 12.5px;
+}
+.timeline time,
+.virtual-timeline-item time {
+  font-family: var(--af-font-mono);
+  font-size: 11.5px;
+  color: var(--af-color-text-subtle);
 }
 .virtual-timeline-item {
   flex-wrap: nowrap;
@@ -1056,27 +1291,34 @@ dd {
   white-space: nowrap;
 }
 .timeline-node {
-  border: 0;
-  background: transparent;
+  padding: 3px 9px;
+  border: 1px solid var(--af-color-primary-soft-border);
+  border-radius: var(--af-radius-pill);
+  background: var(--af-color-primary-soft);
   cursor: pointer;
-  color: var(--af-color-text);
-  text-decoration: underline;
+  color: var(--af-color-primary-hover);
+  font-weight: 600;
+  font-size: 12px;
 }
 .agent-steps {
   display: grid;
   gap: 10px;
-  padding-left: 20px;
+  padding-left: 0;
+  list-style: none;
 }
 .agent-step {
   display: grid;
   gap: 6px;
   min-width: 0;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--af-color-border);
-  border-radius: 6px;
+  border-radius: 12px;
+  background: var(--af-color-surface-muted);
 }
 .approval-card {
-  border-left: 3px solid var(--af-color-primary);
+  border-color: var(--af-color-warning-soft-border);
+  border-left: 4px solid var(--af-color-warning);
+  background: linear-gradient(135deg, #fffdf4 0%, #ffffff 100%);
 }
 .approval-actions {
   display: flex;

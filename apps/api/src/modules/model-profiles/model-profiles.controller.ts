@@ -14,7 +14,11 @@ import {
 import type { AuthPrincipal } from '../../common/authenticated-request.js';
 import { CurrentUser, WorkspaceRoles } from '../../common/auth.decorators.js';
 import { WorkspaceRolesGuard } from '../workspaces/workspace-roles.guard.js';
-import { CreateModelProfileDto, UpdateModelProfileDto } from './model-profiles.dto.js';
+import {
+  CreateModelProfileDto,
+  TestModelConnectionDto,
+  UpdateModelProfileDto,
+} from './model-profiles.dto.js';
 import { ModelProfilesService } from './model-profiles.service.js';
 
 @Controller('workspaces/:workspaceId/model-profiles')
@@ -29,7 +33,7 @@ export class ModelProfilesController {
   }
 
   @Post()
-  @WorkspaceRoles('owner', 'editor')
+  @WorkspaceRoles('owner')
   create(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @CurrentUser() user: AuthPrincipal,
@@ -39,7 +43,7 @@ export class ModelProfilesController {
   }
 
   @Patch(':profileId')
-  @WorkspaceRoles('owner', 'editor')
+  @WorkspaceRoles('owner')
   update(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @Param('profileId', ParseUUIDPipe) profileId: string,
@@ -51,12 +55,22 @@ export class ModelProfilesController {
 
   @Delete(':profileId')
   @HttpCode(204)
-  @WorkspaceRoles('owner', 'editor')
+  @WorkspaceRoles('owner')
   remove(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @Param('profileId', ParseUUIDPipe) profileId: string,
   ) {
     return this.modelProfiles.remove(workspaceId, profileId);
+  }
+
+  @Post('test-connection')
+  @HttpCode(200)
+  @WorkspaceRoles('owner', 'editor')
+  testDraftConnection(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Body() dto: TestModelConnectionDto,
+  ) {
+    return this.modelProfiles.testDraftConnection(workspaceId, dto);
   }
 
   @Post(':profileId/test')

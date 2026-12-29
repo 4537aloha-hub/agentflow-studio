@@ -35,7 +35,7 @@ export class McpController {
   }
 
   @Post('servers')
-  @WorkspaceRoles('owner', 'editor')
+  @WorkspaceRoles('owner')
   createServer(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @CurrentUser() user: AuthPrincipal,
@@ -45,7 +45,7 @@ export class McpController {
   }
 
   @Patch('servers/:serverId')
-  @WorkspaceRoles('owner', 'editor')
+  @WorkspaceRoles('owner')
   updateServer(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @Param('serverId', ParseUUIDPipe) serverId: string,
@@ -57,7 +57,7 @@ export class McpController {
 
   @Delete('servers/:serverId')
   @HttpCode(204)
-  @WorkspaceRoles('owner', 'editor')
+  @WorkspaceRoles('owner')
   deleteServer(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @Param('serverId', ParseUUIDPipe) serverId: string,
@@ -76,7 +76,7 @@ export class McpController {
   }
 
   @Patch('tools/:toolId')
-  @WorkspaceRoles('owner', 'editor')
+  @WorkspaceRoles('owner')
   updateToolPolicy(
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
     @Param('toolId', ParseUUIDPipe) toolId: string,

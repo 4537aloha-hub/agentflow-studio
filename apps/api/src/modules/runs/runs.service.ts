@@ -162,12 +162,35 @@ export class RunsService {
       return existing;
     };
     const existing = await findExisting();
-    if (existing) return response(existing);
+    if (existing) {
+      const workflow = await client.workflow.findFirst({
+        where: { id: workflowId, workspaceId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!workflow)
+        throw new NotFoundException({
+          code: 'WORKFLOW_NOT_FOUND',
+          message: '工作流不存在或已删除。',
+        });
+      return response(existing);
+    }
     let run: RunDetails;
     try {
       run = await client.$transaction(async (tx) => {
+        const workflowLock = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "Workflow"
+          WHERE "id" = ${workflowId}::uuid
+            AND "workspaceId" = ${workspaceId}::uuid
+            AND "deletedAt" IS NULL
+          FOR UPDATE
+        `;
+        if (!workflowLock.length)
+          throw new NotFoundException({
+            code: 'WORKFLOW_NOT_FOUND',
+            message: '工作流不存在或已删除。',
+          });
         const workflow = await tx.workflow.findFirst({
-          where: { id: workflowId, workspaceId },
+          where: { id: workflowId, workspaceId, deletedAt: null },
           select: {
             status: true,
             draftRevision: true,
@@ -177,7 +200,10 @@ export class RunsService {
           },
         });
         if (!workflow)
-          throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '工作流不存在。' });
+          throw new NotFoundException({
+            code: 'WORKFLOW_NOT_FOUND',
+            message: '工作流不存在或已删除。',
+          });
         if (workflow.status === 'archived' || workflow.application.archivedAt) {
           throw new ConflictException({
             code: 'WORKFLOW_ARCHIVED',
@@ -259,7 +285,7 @@ export class RunsService {
         ];
         if (datasetIds.length) {
           const datasets = await tx.dataset.findMany({
-            where: { id: { in: datasetIds } },
+            where: { id: { in: datasetIds }, deletedAt: null },
             select: { id: true, workspaceId: true },
           });
           if (datasets.some((dataset) => dataset.workspaceId !== workspaceId)) {
@@ -275,31 +301,56 @@ export class RunsService {
             });
           }
         }
-        if (
-          snapshot.nodes.some(({ type }) => type === 'core.llm' || type === AGENT_NODE_TYPE) &&
-          process.env.LLM_PROVIDER !== 'openai-compatible' &&
-          !(process.env.LLM_PROVIDER === 'mock' && process.env.NODE_ENV !== 'production')
-        ) {
+        const hasModelNodes = snapshot.nodes.some(
+          ({ type }) => type === 'core.llm' || type === AGENT_NODE_TYPE,
+        );
+        const workspaceProfiles = hasModelNodes
+          ? await tx.modelProfile.findMany({
+              where: { workspaceId, enabled: true },
+              select: { id: true, profileKey: true, isDefault: true, toolCallingSupported: true },
+            })
+          : [];
+        const envHasLlmProvider =
+          process.env.LLM_PROVIDER === 'openai-compatible' ||
+          (process.env.LLM_PROVIDER === 'mock' && process.env.NODE_ENV !== 'production');
+        if (hasModelNodes && !envHasLlmProvider && workspaceProfiles.length === 0) {
           throw new UnprocessableEntityException({
             code: 'LLM_PROVIDER_NOT_CONFIGURED',
             message: '运行服务未启用模型供应商。',
           });
         }
+        const envSupportsToolCalling =
+          (process.env.LLM_PROVIDER === 'mock' && process.env.NODE_ENV !== 'production') ||
+          (process.env.LLM_PROVIDER === 'openai-compatible' &&
+            process.env.LLM_TOOL_CALLING_SUPPORTED === 'true');
+        const toolAgentNodes = snapshot.nodes.filter(
+          (node) =>
+            node.type === AGENT_NODE_TYPE &&
+            typeof node.config === 'object' &&
+            node.config !== null &&
+            !Array.isArray(node.config) &&
+            Array.isArray(node.config.toolIds) &&
+            node.config.toolIds.length > 0,
+        );
         if (
-          snapshot.nodes.some(
-            (node) =>
-              node.type === AGENT_NODE_TYPE &&
+          toolAgentNodes.length > 0 &&
+          toolAgentNodes.some((node) => {
+            const rawProfileId =
               typeof node.config === 'object' &&
               node.config !== null &&
               !Array.isArray(node.config) &&
-              Array.isArray(node.config.toolIds) &&
-              node.config.toolIds.length > 0,
-          ) &&
-          !(
-            (process.env.LLM_PROVIDER === 'mock' && process.env.NODE_ENV !== 'production') ||
-            (process.env.LLM_PROVIDER === 'openai-compatible' &&
-              process.env.LLM_TOOL_CALLING_SUPPORTED === 'true')
-          )
+              typeof node.config.modelProfileId === 'string'
+                ? node.config.modelProfileId.trim() || 'default'
+                : 'default';
+            const matched =
+              rawProfileId === 'default'
+                ? workspaceProfiles.find((p) => p.isDefault)
+                : workspaceProfiles.find(
+                    (p) => p.profileKey === rawProfileId || p.id === rawProfileId,
+                  );
+            if (matched) return !matched.toolCallingSupported;
+            return !envSupportsToolCalling;
+          })
         ) {
           throw new UnprocessableEntityException({
             code: 'LLM_TOOL_CALLING_UNSUPPORTED',
@@ -358,11 +409,14 @@ export class RunsService {
     const client = this.database.client;
     if (
       !(await client.workflow.findFirst({
-        where: { id: workflowId, workspaceId },
+        where: { id: workflowId, workspaceId, deletedAt: null },
         select: { id: true },
       }))
     ) {
-      throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '工作流不存在。' });
+      throw new NotFoundException({
+        code: 'WORKFLOW_NOT_FOUND',
+        message: '工作流不存在或已删除。',
+      });
     }
     return this.list(workspaceId, query, workflowId);
   }
@@ -371,6 +425,7 @@ export class RunsService {
     const client = this.database.client;
     const where = {
       workspaceId,
+      workflow: { deletedAt: null },
       ...(workflowId ? { workflowId } : {}),
       ...(query.status ? { status: query.status } : {}),
     };
@@ -389,7 +444,7 @@ export class RunsService {
 
   async detail(workspaceId: string, runId: string) {
     const run = await this.database.client.workflowRun.findFirst({
-      where: { id: runId, workspaceId },
+      where: { id: runId, workspaceId, workflow: { deletedAt: null } },
       select: runSelect,
     });
     if (!run) throw new NotFoundException({ code: 'RUN_NOT_FOUND', message: '运行记录不存在。' });
@@ -399,7 +454,7 @@ export class RunsService {
   private async assertVisibleRun(workspaceId: string, runId: string) {
     if (
       !(await this.database.client.workflowRun.findFirst({
-        where: { id: runId, workspaceId },
+        where: { id: runId, workspaceId, workflow: { deletedAt: null } },
         select: { id: true },
       }))
     )
@@ -408,7 +463,7 @@ export class RunsService {
 
   async snapshot(workspaceId: string, runId: string) {
     const run = await this.database.client.workflowRun.findFirst({
-      where: { id: runId, workspaceId },
+      where: { id: runId, workspaceId, workflow: { deletedAt: null } },
       select: { definitionSnapshot: true, layoutSnapshot: true },
     });
     if (!run) throw new NotFoundException({ code: 'RUN_NOT_FOUND', message: '运行记录不存在。' });

@@ -14,6 +14,13 @@ import {
   invokePublicWebAppRun,
 } from '@/api/published-apps';
 import { ApiError } from '@/api/http';
+import TactileSelect from '@/components/ui/TactileSelect.vue';
+import type { TactileSelectOption } from '@/components/ui/TactileSelect.vue';
+
+const booleanOptions: readonly TactileSelectOption[] = [
+  { value: 'true', label: 'true' },
+  { value: 'false', label: 'false' },
+];
 
 const route = useRoute();
 const router = useRouter();
@@ -323,14 +330,14 @@ onUnmounted(() => {
                     {{ field.label }}
                     <em v-if="field.required" class="req">*</em>
                   </span>
-                  <select
+                  <TactileSelect
                     v-if="field.type === 'boolean'"
-                    v-model="formValues[field.name]"
+                    :model-value="formValues[field.name] ?? 'false'"
+                    :options="booleanOptions"
                     :disabled="running"
-                  >
-                    <option value="true">true</option>
-                    <option value="false">false</option>
-                  </select>
+                    :aria-label="field.label"
+                    @update:model-value="formValues[field.name] = $event"
+                  />
                   <textarea
                     v-else-if="field.type === 'json'"
                     v-model="formValues[field.name]"
@@ -397,23 +404,27 @@ onUnmounted(() => {
 <style scoped lang="scss">
 .webapp-shell {
   min-height: 100vh;
-  background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%);
-  padding: 36px 16px;
+  background-color: #faf9f6;
+  background-image: radial-gradient(#e4e2dd 1.25px, transparent 1.25px);
+  background-size: 22px 22px;
+  background-attachment: fixed;
+  color: #18181b;
+  padding: 40px 20px;
 }
 
 .webapp-container {
-  max-width: 820px;
+  max-width: 780px;
   margin: 0 auto;
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
 
 .webapp-card {
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
   border-radius: 14px;
   padding: 22px 24px;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 2px 10px -4px rgba(24, 24, 27, 0.05);
 }
 
 .webapp-card--error {
@@ -453,11 +464,13 @@ onUnmounted(() => {
 .webapp-header__icon {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: #eff6ff;
-  font-size: 28px;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  color: #18181b;
+  font-size: 24px;
 }
 
 .webapp-header__badges {
@@ -471,19 +484,22 @@ onUnmounted(() => {
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
-  background: #f1f5f9;
-  color: #334155;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  color: #52525b;
 }
 
 .badge--mode {
-  background: #e0e7ff;
-  color: #3730a3;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  color: #18181b;
   font-weight: 600;
 }
 
 .badge--version {
-  background: #dcfce7;
-  color: #166534;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  color: #52525b;
   font-weight: 500;
 }
 
@@ -529,9 +545,22 @@ onUnmounted(() => {
   select,
   textarea {
     padding: 9px 12px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #e4e4e7;
     border-radius: 8px;
+    background: #ffffff;
+    color: #18181b;
     font: inherit;
+    outline: none;
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  input:focus,
+  select:focus,
+  textarea:focus {
+    border-color: #18181b;
+    box-shadow: 0 0 0 1px #18181b;
   }
 }
 

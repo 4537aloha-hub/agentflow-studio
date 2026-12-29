@@ -1,44 +1,89 @@
 :root {
   color-scheme: light;
 
-  --af-color-primary: #465f9e;
-  --af-color-primary-hover: #354d88;
-  --af-color-primary-soft: #edf1f9;
-  --af-color-text: #202b3b;
-  --af-color-text-muted: #687487;
-  --af-color-text-subtle: #8791a1;
-  --af-color-border: #e3e7ed;
-  --af-color-border-strong: #d4dae3;
-  --af-color-surface: #fff;
-  --af-color-surface-muted: #f7f8fa;
-  --af-color-page: #f4f6f9;
-  --af-color-success: #2d805c;
-  --af-color-success-soft: #eaf5ef;
-  --af-color-warning: #9a6b20;
-  --af-color-warning-soft: #fbf4e8;
-  --af-color-danger: #b34f4f;
-  --af-color-danger-soft: #fbefef;
-  --af-color-info: #65758d;
-  --af-node-neutral: #64748b;
-  --af-node-green: #2d805c;
-  --af-node-blue: #4265a5;
-  --af-node-violet: #7662a8;
-  --af-node-amber: #a27a32;
-  --af-node-orange: #b86836;
-  --af-node-teal: #307e84;
+  /* 拼贴桌面底色与档案纸材质（背景做静 #E8E5DE，前景纸片做皱 #FAF8F3） */
+  --af-color-canvas: #e8e5de;
+  --af-color-canvas-dot: rgba(58, 53, 46, 0.11);
+  --af-color-page: #e8e5de;
+  --af-color-surface: #faf8f3;
+  --af-color-surface-elevated: #faf8f3;
+  --af-color-surface-muted: #f0ece3;
+  --af-color-surface-subtle: #e5e1d8;
+
+  /* 极弱自然纸边（去除棕褐细边框） */
+  --af-color-border: rgba(35, 33, 30, 0.08);
+  --af-color-border-strong: rgba(35, 33, 30, 0.14);
+  --af-color-border-hard: rgba(35, 33, 30, 0.22);
+
+  /* 文字层级（深炭墨色 #23211E） */
+  --af-color-text: #23211e;
+  --af-color-text-secondary: #4a4640;
+  --af-color-text-muted: #6c665d;
+  --af-color-text-subtle: #8d867b;
+
+  /* 语义色盘（低饱和孔版印刷 / 印章色系） */
+  --af-color-primary: #23211e;
+  --af-color-primary-hover: #35322d;
+  --af-color-primary-border: #171513;
+  --af-color-primary-soft: #efeae0;
+  --af-color-primary-soft-border: rgba(35, 33, 30, 0.15);
+
+  --af-color-violet: #46568c;
+  --af-color-violet-hover: #394776;
+  --af-color-violet-border: #2c385e;
+  --af-color-violet-soft: #eaeef7;
+  --af-color-violet-soft-border: #cdd6ea;
+
+  --af-color-success: #3d7a68;
+  --af-color-success-hover: #316455;
+  --af-color-success-border: #254f43;
+  --af-color-success-soft: #e6f1ed;
+  --af-color-success-soft-border: #c7dfd7;
+
+  --af-color-warning: #b5842a;
+  --af-color-warning-hover: #966c21;
+  --af-color-warning-border: #785619;
+  --af-color-warning-soft: #f7f0e1;
+  --af-color-warning-soft-border: #e5d6b5;
+
+  --af-color-danger: #b85d43;
+  --af-color-danger-hover: #9a4b35;
+  --af-color-danger-border: #7d3c2a;
+  --af-color-danger-soft: #f7eae6;
+  --af-color-danger-soft-border: #e7ccc4;
+
+  --af-color-info: #536b78;
+
+  /* 节点孔版印刷语义色（与 NODE_THEME_MAP 完全同源） */
+  --af-node-neutral: #4a4743;
+  --af-node-green: #3d7a68;
+  --af-node-blue: #36618e;
+  --af-node-violet: #46568c;
+  --af-node-amber: #b5842a;
+  --af-node-orange: #b85d43;
+  --af-node-teal: #6e5b7b;
+
+  /* 字体与字号 */
+  --af-font-sans:
+    'Plus Jakarta Sans', 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system,
+    sans-serif;
+  --af-font-mono:
+    'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --af-font-xs: 0.75rem;
   --af-font-sm: 0.8125rem;
   --af-font-md: 0.875rem;
   --af-font-lg: 1rem;
   --af-font-xl: 1.25rem;
-  --af-font-2xl: 1.75rem;
+  --af-font-2xl: 1.625rem;
   --af-font-3xl: 2rem;
   --af-font-weight-regular: 400;
   --af-font-weight-medium: 500;
   --af-font-weight-semibold: 600;
+  --af-font-weight-bold: 700;
   --af-line-height: 1.55;
 
+  /* 间距 */
   --af-space-1: 0.25rem;
   --af-space-2: 0.5rem;
   --af-space-3: 0.75rem;
@@ -49,23 +94,39 @@
   --af-space-10: 2.5rem;
   --af-space-12: 3rem;
 
-  --af-radius-sm: 0.375rem;
-  --af-radius-md: 0.625rem;
-  --af-radius-lg: 0.875rem;
+  /* 圆角与阴影 */
+  --af-radius-xs: 8px;
+  --af-radius-sm: 12px;
+  --af-radius-md: 16px;
+  --af-radius-lg: 20px;
+  --af-radius-xl: 24px;
   --af-radius-pill: 999px;
-  --af-shadow-menu: 0 10px 28px rgb(25 39 59 / 12%);
-  --af-shadow-card: 0 1px 2px rgb(21 31 47 / 3%);
 
+  --af-shadow-card: 0 4px 20px -2px rgba(24, 24, 27, 0.04), 0 1px 2px rgba(24, 24, 27, 0.03);
+  --af-shadow-card-hover: 0 12px 30px -6px rgba(24, 24, 27, 0.08), 0 2px 6px rgba(24, 24, 27, 0.04);
+  --af-shadow-float: 0 10px 32px -4px rgba(24, 24, 27, 0.09), 0 2px 8px rgba(24, 24, 27, 0.04);
+  --af-shadow-menu: 0 16px 40px -8px rgba(24, 24, 27, 0.14), 0 2px 8px rgba(24, 24, 27, 0.05);
+  --af-shadow-dock: 0 18px 42px -10px rgba(24, 24, 27, 0.16), 0 2px 10px rgba(24, 24, 27, 0.06);
+
+  /* 动效曲线 */
+  --af-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --af-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 布局尺寸 */
+  --af-topbar-height: 60px;
+  --af-topbar-clearance: 88px;
+  --af-dock-clearance: 44px;
+  --af-content-max-width: 1420px;
   --af-sidebar-width: 244px;
   --af-sidebar-collapsed-width: 72px;
   --af-header-height: 64px;
-  --af-content-max-width: 1440px;
 
+  /* Element Plus 主题对齐（炭黑中性阶） */
   --el-color-primary: var(--af-color-primary);
-  --el-color-primary-light-3: #7789b6;
-  --el-color-primary-light-5: #9aa7c9;
-  --el-color-primary-light-7: #bdc6dc;
-  --el-color-primary-light-8: #d0d6e5;
+  --el-color-primary-light-3: #52525b;
+  --el-color-primary-light-5: #a1a1aa;
+  --el-color-primary-light-7: #d4d4d8;
+  --el-color-primary-light-8: #e4e4e7;
   --el-color-primary-light-9: var(--af-color-primary-soft);
   --el-color-primary-dark-2: var(--af-color-primary-hover);
   --el-color-success: var(--af-color-success);
@@ -74,7 +135,7 @@
   --el-border-radius-base: var(--af-radius-sm);
   --el-border-color: var(--af-color-border);
   --el-text-color-primary: var(--af-color-text);
-  --el-text-color-regular: #465366;
+  --el-text-color-regular: var(--af-color-text-secondary);
   --el-text-color-secondary: var(--af-color-text-muted);
-  --el-font-family: Inter, 'Segoe UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --el-font-family: var(--af-font-sans);
 }

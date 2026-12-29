@@ -12,9 +12,15 @@ import * as argon2 from 'argon2';
 import { PrismaService } from '../../database/prisma.service.js';
 import { API_ENVIRONMENT, type ApiEnvironment } from '../../config/environment.js';
 import type { AuthPrincipal } from '../../common/authenticated-request.js';
-import type { AuthSessionResponse, LoginDto, RegisterDto } from './auth.dto.js';
+import type {
+  AuthSessionResponse,
+  ChangePasswordDto,
+  LoginDto,
+  RegisterDto,
+  UpdateProfileDto,
+} from './auth.dto.js';
 
-const ACCESS_TTL = '15m';
+const ACCESS_TTL_SECONDS = 7 * 24 * 60 * 60;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1_000;
 const SESSION_FAMILY_TTL_MS = 90 * 24 * 60 * 60 * 1_000;
 const JWT_ISSUER = 'agentflow-api';
@@ -39,8 +45,33 @@ function hashRefreshToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
-function safeUser(user: { id: string; email: string; displayName: string | null }) {
-  return { id: user.id, email: user.email, displayName: user.displayName };
+const SAFE_AVATAR_DATA_URL_PATTERN =
+  /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+const USER_SELECT = {
+  id: true,
+  email: true,
+  displayName: true,
+  bio: true,
+  avatarUrl: true,
+  avatarColor: true,
+} as const;
+
+function safeUser(user: {
+  id: string;
+  email: string;
+  displayName: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  avatarColor: string | null;
+}) {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    bio: user.bio,
+    avatarUrl: user.avatarUrl,
+    avatarColor: user.avatarColor,
+  };
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -97,7 +128,7 @@ export class AuthService {
       const user = await this.database.client.$transaction(async (transaction) => {
         const created = await transaction.user.create({
           data: { email, displayName: dto.displayName, passwordHash },
-          select: { id: true, email: true, displayName: true },
+          select: USER_SELECT,
         });
         const workspace = await transaction.workspace.create({
           data: { name: `${dto.displayName} 的工作空间`, slug: workspaceSlug },
@@ -118,9 +149,12 @@ export class AuthService {
         return created;
       });
 
+      const { accessToken, expiresAt } = await this.signAccessToken(user.id, familyId, now);
+
       return {
         response: {
-          accessToken: await this.signAccessToken(user.id, familyId),
+          accessToken,
+          expiresAt,
           user: safeUser(user),
         },
         refreshToken,
@@ -141,7 +175,7 @@ export class AuthService {
     const email = normalizeEmail(dto.email);
     const user = await this.database.client.user.findFirst({
       where: { email: { equals: email, mode: 'insensitive' } },
-      select: { id: true, email: true, displayName: true, passwordHash: true },
+      select: { ...USER_SELECT, passwordHash: true },
     });
     if (!user?.passwordHash) {
       await argon2.verify(await this.getDummyPasswordHash(), dto.password).catch(() => false);
@@ -168,9 +202,12 @@ export class AuthService {
       familyExpiresAt,
     );
 
+    const { accessToken, expiresAt } = await this.signAccessToken(user.id, familyId, now);
+
     return {
       response: {
-        accessToken: await this.signAccessToken(user.id, familyId),
+        accessToken,
+        expiresAt,
         user: safeUser(user),
       },
       refreshToken,
@@ -249,13 +286,20 @@ export class AuthService {
     if (outcome.kind !== 'rotated') throw this.invalidRefreshToken();
     const user = await this.database.client.user.findUnique({
       where: { id: outcome.userId },
-      select: { id: true, email: true, displayName: true },
+      select: USER_SELECT,
     });
     if (!user) throw this.invalidRefreshToken();
 
+    const { accessToken, expiresAt } = await this.signAccessToken(
+      outcome.userId,
+      outcome.familyId,
+      now,
+    );
+
     return {
       response: {
-        accessToken: await this.signAccessToken(outcome.userId, outcome.familyId),
+        accessToken,
+        expiresAt,
         user: safeUser(user),
       },
       refreshToken: outcome.refreshToken,
@@ -275,11 +319,78 @@ export class AuthService {
   async getCurrentUser(userId: string) {
     const user = await this.database.client.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, displayName: true },
+      select: USER_SELECT,
     });
     if (!user)
       throw new UnauthorizedException({ code: 'AUTH_INVALID', message: '登录状态已失效。' });
     return safeUser(user);
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    if (dto.avatarUrl !== undefined && dto.avatarUrl !== null) {
+      if (!SAFE_AVATAR_DATA_URL_PATTERN.test(dto.avatarUrl)) {
+        throw new BadRequestException({
+          code: 'INVALID_AVATAR_FORMAT',
+          message: '仅支持 PNG、JPG、WebP 或 GIF 格式的头像图片。',
+        });
+      }
+      if (dto.avatarUrl.length > 720_000) {
+        throw new BadRequestException({
+          code: 'AVATAR_TOO_LARGE',
+          message: '头像图片大小不能超过 512KB。',
+        });
+      }
+    }
+
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.displayName !== undefined) data.displayName = dto.displayName;
+    if (dto.bio !== undefined) data.bio = dto.bio || null;
+    if (dto.avatarColor !== undefined) data.avatarColor = dto.avatarColor || null;
+    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
+
+    const updated = await this.database.client.user.update({
+      where: { id: userId },
+      data,
+      select: USER_SELECT,
+    });
+    return safeUser(updated);
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+    if (dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException({
+        code: 'PASSWORD_CONFIRMATION_MISMATCH',
+        message: '两次输入的新密码不一致。',
+      });
+    }
+    if (dto.currentPassword === dto.newPassword) {
+      throw new BadRequestException({
+        code: 'PASSWORD_UNCHANGED',
+        message: '新密码不能与当前密码相同。',
+      });
+    }
+    const user = await this.database.client.user.findUnique({
+      where: { id: userId },
+      select: { id: true, passwordHash: true },
+    });
+    if (!user?.passwordHash) {
+      throw new UnauthorizedException({
+        code: 'AUTH_INVALID',
+        message: '当前账号状态异常，请重新登录。',
+      });
+    }
+    const matches = await argon2.verify(user.passwordHash, dto.currentPassword).catch(() => false);
+    if (!matches) {
+      throw new BadRequestException({
+        code: 'CURRENT_PASSWORD_INCORRECT',
+        message: '当前密码不正确。',
+      });
+    }
+    const nextHash = await argon2.hash(dto.newPassword, { type: argon2.argon2id });
+    await this.database.client.user.update({
+      where: { id: userId },
+      data: { passwordHash: nextHash },
+    });
   }
 
   async verifyAccessToken(token: string): Promise<AuthPrincipal | null> {
@@ -306,15 +417,25 @@ export class AuthService {
     }
   }
 
-  private async signAccessToken(userId: string, familyId: string): Promise<string> {
-    return new SignJWT({ sid: familyId })
+  private async signAccessToken(
+    userId: string,
+    familyId: string,
+    now: Date = new Date(),
+  ): Promise<{ accessToken: string; expiresAt: number }> {
+    const issuedAtSec = Math.floor(now.getTime() / 1_000);
+    const expiresAtSec = issuedAtSec + ACCESS_TTL_SECONDS;
+    const accessToken = await new SignJWT({ sid: familyId })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuer(JWT_ISSUER)
       .setAudience(JWT_AUDIENCE)
       .setSubject(userId)
-      .setIssuedAt()
-      .setExpirationTime(ACCESS_TTL)
+      .setIssuedAt(issuedAtSec)
+      .setExpirationTime(expiresAtSec)
       .sign(this.jwtKey);
+    return {
+      accessToken,
+      expiresAt: expiresAtSec * 1_000,
+    };
   }
 
   private async getDummyPasswordHash(): Promise<string> {

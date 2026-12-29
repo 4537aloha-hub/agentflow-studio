@@ -8,7 +8,7 @@ import type {
   NodeExecutionContext,
   NodeExecutionOutput,
 } from '@agentflow/workflow-core';
-import { validateProfile } from './config.js';
+import { resolveWorkspaceLlmProfile, validateProfile } from './config.js';
 import type { LlmProfile } from './config.js';
 import { ProviderError } from './provider.js';
 import type { LlmResponse, ProviderCode } from './provider.js';
@@ -146,14 +146,28 @@ export function createLlmCallExecution(
   db: PrismaClient,
   attempt: number,
   profile: LlmProfile | null,
+  workspaceId?: string,
 ) {
   return async (
     request: LlmNodeRequest,
     context: NodeExecutionContext,
     callId = 'main',
+    onResolvedProfile?: (resolved: LlmProfile) => void,
   ): Promise<LlmResponse> => {
     const { runId, nodeId, signal } = context;
     if (!/^[A-Za-z0-9._:-]{1,160}$/.test(callId)) failure('LLM_INVALID_PARAMETERS');
+    let effectiveProfile: LlmProfile | null;
+    try {
+      effectiveProfile = await resolveWorkspaceLlmProfile(
+        db,
+        workspaceId,
+        request.modelProfileId,
+        profile,
+      );
+    } catch (error) {
+      if (error instanceof ProviderError) failure(error.code);
+      throw error;
+    }
     const key = { runId_nodeId_callId: { runId, nodeId, callId } };
     const requestHash = createHash('sha256').update(JSON.stringify(request)).digest('hex');
     const reservation = await db.$transaction(async (tx) => {
@@ -173,7 +187,8 @@ export function createLlmCallExecution(
           }
           return texts.some(
             (text) =>
-              containsRunCredentials(text) || (profile?.apiKey && text.includes(profile.apiKey)),
+              containsRunCredentials(text) ||
+              (effectiveProfile?.apiKey && text.includes(effectiveProfile.apiKey)),
           );
         }) ||
         Buffer.byteLength(JSON.stringify(request.messages)) > 48_000
@@ -181,11 +196,12 @@ export function createLlmCallExecution(
         failure('LLM_INVALID_PARAMETERS');
       let verified: LlmProfile;
       try {
-        verified = validateProfile(profile, request.modelProfileId, request.temperature);
+        verified = validateProfile(effectiveProfile, request.modelProfileId, request.temperature);
       } catch (error) {
         if (error instanceof ProviderError) failure(error.code);
         throw error;
       }
+      onResolvedProfile?.(verified);
       if (
         request.tools?.length &&
         (verified.toolCalling !== true || !verified.provider.supportsToolCalls)
@@ -268,19 +284,27 @@ export function createLlmCallExecution(
   };
 }
 
-export function createLlmExecution(db: PrismaClient, attempt: number, profile: LlmProfile | null) {
-  const execute = createLlmCallExecution(db, attempt, profile);
+export function createLlmExecution(
+  db: PrismaClient,
+  attempt: number,
+  profile: LlmProfile | null,
+  workspaceId?: string,
+) {
+  const execute = createLlmCallExecution(db, attempt, profile, workspaceId);
   return async (
     request: LlmNodeRequest,
     context: NodeExecutionContext,
     callId = 'main',
   ): Promise<NodeExecutionOutput> => {
     const startedAt = new Date();
-    const response = await execute(request, context, callId);
+    let resolved: LlmProfile | null = profile;
+    const response = await execute(request, context, callId, (selected) => {
+      resolved = selected;
+    });
     return nodeOutput(
       response,
-      profile?.provider.kind ?? 'unknown',
-      response.model ?? profile?.model ?? '',
+      resolved?.provider.kind ?? 'unknown',
+      response.model ?? resolved?.model ?? '',
       startedAt,
       new Date(),
     );

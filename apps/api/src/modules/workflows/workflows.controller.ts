@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -124,6 +125,24 @@ export class WorkflowsController {
     @Param('workflowId', ParseUUIDPipe) id: string,
   ) {
     return this.workflows.archive(workspaceId, id);
+  }
+
+  @Post('workflows/:workflowId/restore')
+  @WorkspaceRoles('owner', 'editor')
+  restore(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('workflowId', ParseUUIDPipe) id: string,
+  ) {
+    return this.workflows.restore(workspaceId, id);
+  }
+
+  @Delete('workflows/:workflowId')
+  @WorkspaceRoles('owner', 'editor')
+  delete(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('workflowId', ParseUUIDPipe) id: string,
+  ) {
+    return this.workflows.delete(workspaceId, id);
   }
 
   @Post('workflows/:workflowId/publish')

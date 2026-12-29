@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, toRaw, watch } from 'vue';
 import type { JsonSchema } from '@agentflow/shared-types';
+import TactileSelect from '@/components/ui/TactileSelect.vue';
+import TactileSwitch from '@/components/ui/TactileSwitch.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 
 type InputKind = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'null' | 'unknown';
 
@@ -17,6 +20,7 @@ interface InputRow {
 const props = defineProps<{
   workflowInputs: JsonSchema;
   canEdit: boolean;
+  hideApply?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{ updateWorkflowInputs: [schema: JsonSchema] }>();
@@ -206,16 +210,19 @@ function apply() {
   original.value = JSON.stringify(schema);
   emit('updateWorkflowInputs', schema);
 }
+
+defineExpose({
+  apply,
+  hasChanges,
+  hasErrors,
+});
 </script>
 
 <template>
-  <section class="editor-start-inputs" aria-label="工作流入口参数">
-    <div class="editor-config-form__heading">
-      <div>
-        <h3>工作流输入</h3>
-        <p>Start 输出来自工作流输入契约，可在下游节点中引用。</p>
-      </div>
-      <span v-if="hasChanges" class="editor-config-form__dirty">未应用</span>
+  <section class="editor-start-inputs" aria-label="输入变量">
+    <div class="start-inputs-heading">
+      <h3>输入变量</h3>
+      <span v-if="hasChanges && !hideApply" class="editor-config-form__dirty">未保存</span>
     </div>
 
     <p v-if="!isObjectSchema" class="editor-variable__message" role="status">
@@ -223,75 +230,80 @@ function apply() {
     </p>
 
     <template v-else>
-      <div v-if="rows.length === 0" class="editor-start-inputs__empty">尚未声明入口字段。</div>
-      <div v-for="row in rows" :key="row.id" class="editor-start-inputs__row">
-        <label class="editor-field">
-          <span>字段名</span>
-          <input
-            v-model="row.name"
-            class="editor-input"
-            :disabled="!canEdit"
-            :aria-invalid="nameIssue(row) ? 'true' : 'false'"
-          />
+      <div v-if="rows.length === 0" class="start-inputs-empty">尚未声明输入变量</div>
+
+      <div class="start-inputs-list">
+        <div v-for="row in rows" :key="row.id" class="start-input-card">
+          <div class="start-input-card__top">
+            <input
+              v-model="row.name"
+              class="start-input-card__name mono"
+              placeholder="变量名，如 question"
+              aria-label="变量名"
+              :disabled="!canEdit"
+              :aria-invalid="nameIssue(row) ? 'true' : 'false'"
+            />
+            <button
+              class="start-input-card__remove"
+              type="button"
+              :disabled="!canEdit"
+              :title="`删除输入变量 ${row.name || '未命名'}`"
+              :aria-label="`删除入口字段 ${row.name || '未命名'}`"
+              @click="removeInput(row.id)"
+            >
+              <AppIcon name="trash" :size="14" />
+            </button>
+          </div>
+
           <small v-if="nameIssue(row)" class="editor-config-form__error" role="alert">{{
             nameIssue(row)
           }}</small>
-        </label>
-        <label class="editor-field">
-          <span>数据类型</span>
-          <select
-            class="editor-input"
-            :value="row.kind"
-            :disabled="!canEdit"
-            @change="changeKind(row, ($event.target as HTMLSelectElement).value)"
+
+          <div class="start-input-card__bottom">
+            <div class="start-input-card__type">
+              <TactileSelect
+                :model-value="row.kind"
+                :options="allowedTypes.map((kind) => ({ value: kind, label: kind }))"
+                :disabled="!canEdit"
+                size="sm"
+                aria-label="数据类型"
+                @update:model-value="changeKind(row, $event)"
+              />
+            </div>
+            <TactileSwitch
+              v-model="row.required"
+              :disabled="!canEdit"
+              label="必填"
+              aria-label="是否必填"
+            />
+          </div>
+
+          <label
+            v-if="row.kind === 'object' || row.kind === 'array' || row.kind === 'unknown'"
+            class="editor-field editor-start-inputs__schema"
           >
-            <option v-for="kind in allowedTypes" :key="kind" :value="kind">{{ kind }}</option>
-          </select>
-        </label>
-        <label class="editor-start-inputs__required">
-          <input v-model="row.required" type="checkbox" :disabled="!canEdit" />
-          必填
-        </label>
-        <button
-          class="editor-button editor-button--secondary"
-          type="button"
-          :disabled="!canEdit"
-          :aria-label="`删除入口字段 ${row.name || '未命名'}`"
-          @click="removeInput(row.id)"
-        >
-          删除
-        </button>
-        <label
-          v-if="row.kind === 'object' || row.kind === 'array' || row.kind === 'unknown'"
-          class="editor-field editor-start-inputs__schema"
-        >
-          <span>嵌套结构 Schema（JSON）</span>
-          <textarea
-            class="editor-input editor-input--multiline"
-            :value="row.schemaText"
-            :disabled="!canEdit"
-            rows="5"
-            spellcheck="false"
-            @input="updateSchemaText(row, ($event.target as HTMLTextAreaElement).value)"
-          />
-          <small class="editor-field__help"
-            >可声明嵌套 properties、required 和 array items；未知结构使用 {}。</small
-          >
-          <small v-if="row.schemaError" class="editor-config-form__error" role="alert">{{
-            row.schemaError
-          }}</small>
-        </label>
+            <span>结构 Schema（JSON）</span>
+            <textarea
+              class="editor-input editor-input--multiline mono"
+              :value="row.schemaText"
+              :disabled="!canEdit"
+              rows="4"
+              spellcheck="false"
+              @input="updateSchemaText(row, ($event.target as HTMLTextAreaElement).value)"
+            />
+            <small v-if="row.schemaError" class="editor-config-form__error" role="alert">{{
+              row.schemaError
+            }}</small>
+          </label>
+        </div>
       </div>
 
-      <div class="editor-config-form__actions">
-        <button
-          class="editor-button editor-button--secondary"
-          type="button"
-          :disabled="!canEdit"
-          @click="addInput"
-        >
-          添加输入
-        </button>
+      <button class="start-inputs-add-btn" type="button" :disabled="!canEdit" @click="addInput">
+        <AppIcon name="plus" :size="14" />
+        <span>添加输入变量</span>
+      </button>
+
+      <div v-if="!hideApply" class="editor-config-form__actions">
         <button
           class="editor-button"
           type="button"
@@ -301,9 +313,165 @@ function apply() {
           应用输入契约
         </button>
       </div>
-      <p class="editor-field__help">
-        本阶段只更新当前画布的本地工作流定义，不会保存到服务器或产生运行数据。
-      </p>
     </template>
   </section>
 </template>
+
+<style scoped lang="scss">
+.editor-start-inputs {
+  display: grid;
+  gap: 10px;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.editor-start-inputs__schema textarea {
+  resize: none;
+}
+
+.start-inputs-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  h3 {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--af-color-text);
+  }
+}
+
+.start-inputs-empty {
+  padding: 12px;
+  border-radius: 14px;
+  background: #fafaf9;
+  border: 1px dashed #e4e4e7;
+  color: var(--af-color-text-subtle);
+  font-size: 12px;
+  text-align: center;
+}
+
+.start-inputs-list {
+  display: grid;
+  gap: 10px;
+}
+
+.start-input-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(250, 250, 249, 0.9);
+  border: 1px solid rgba(228, 228, 231, 0.85);
+}
+
+.start-input-card__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.start-input-card__name {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #18181b;
+  font-size: 12px;
+  outline: none;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+
+  &:focus {
+    border-color: #18181b;
+    box-shadow: 0 0 0 1px #18181b;
+  }
+
+  &:disabled {
+    background: #f4f4f5;
+    color: #71717a;
+  }
+}
+
+.start-input-card__remove {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #71717a;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+
+  &:hover:not(:disabled) {
+    background: #ffe4e6;
+    color: #e11d48;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.start-input-card__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.start-input-card__type {
+  flex: 1;
+  min-width: 0;
+}
+
+.start-inputs-add-btn {
+  width: 100%;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px dashed #d4d4d8;
+  border-radius: 14px;
+  background: #fafaf9;
+  color: #52525b;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 120ms var(--af-ease-spring);
+
+  &:hover:not(:disabled) {
+    border-color: #18181b;
+    background: #f4f4f5;
+    color: #18181b;
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+</style>

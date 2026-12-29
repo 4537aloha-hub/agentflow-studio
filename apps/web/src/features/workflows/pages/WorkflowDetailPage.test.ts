@@ -3,8 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import WorkflowDetailPage from './WorkflowDetailPage.vue';
-import { ApiError } from '@/api/http';
-import { getWorkflow, getWorkflowDraft, saveWorkflowDraft } from '@/api/content';
+import { getWorkflow, getWorkflowDraft, updateWorkflow } from '@/api/content';
 import { useWorkspaceStore } from '@/stores/workspaces';
 import {
   createEmptyWorkflowDefinition,
@@ -71,9 +70,15 @@ async function mountWorkflowPage() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/', name: 'studio', component: { template: '<div />' } },
       {
         path: '/workflows/:workflowId/editor',
         name: 'workflow-editor',
+        component: { template: '<div />' },
+      },
+      {
+        path: '/workflows/:workflowId/versions',
+        name: 'workflow-versions',
         component: { template: '<div />' },
       },
       {
@@ -81,7 +86,6 @@ async function mountWorkflowPage() {
         name: 'workflow-detail',
         component: { template: '<div />' },
       },
-      { path: '/workflows', name: 'workflows', component: { template: '<div />' } },
       {
         path: '/applications/:applicationId',
         name: 'application-detail',
@@ -99,50 +103,55 @@ async function mountWorkflowPage() {
 describe('WorkflowDetailPage', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('shows the persisted draft revision and opens the canvas editor', async () => {
+  it('shows streamlined overview without raw JSON and navigates to editor and versions', async () => {
     const { wrapper, router } = await mountWorkflowPage();
-    expect(wrapper.text()).toContain('修订 1');
-    expect(wrapper.get<HTMLTextAreaElement>('#workflow-definition').element.value).toContain(
-      '"workflowId": "workflow-a"',
-    );
+    expect(wrapper.text()).toContain('r1');
+    expect(wrapper.text()).toContain('返回工作室');
+    expect(wrapper.find('#workflow-definition').exists()).toBe(false);
+
+    const versionsBtn = wrapper.findAll('button').find((button) => button.text() === '版本与发布');
+    expect(versionsBtn).toBeDefined();
+    await versionsBtn!.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('workflow-versions');
+
     const openEditor = wrapper
       .findAll('button')
       .find((button) => button.text() === '打开画布编辑器');
-    if (!openEditor) throw new Error('Open editor button is missing.');
-    await openEditor.trigger('click');
+    expect(openEditor).toBeDefined();
+    await openEditor!.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.name).toBe('workflow-editor');
   });
 
-  it('rejects invalid JSON and reports optimistic revision conflicts', async () => {
+  it('saves updated workflow metadata', async () => {
     const { wrapper } = await mountWorkflowPage();
-    await wrapper.get('#workflow-definition').setValue('{ invalid json');
-    const firstSaveButton = wrapper
-      .findAll('button')
-      .find((button) => button.text() === '保存草稿');
-    if (!firstSaveButton) throw new Error('Save draft button is missing.');
-    await firstSaveButton.trigger('click');
-    expect(wrapper.text()).toContain('JSON 格式错误');
     const definition = createEmptyWorkflowDefinition('workflow-a');
-    vi.mocked(saveWorkflowDraft).mockRejectedValue(
-      new ApiError('conflict', 409, 'DRAFT_REVISION_CONFLICT'),
-    );
-    await wrapper.get('#workflow-definition').setValue(JSON.stringify(definition, null, 2));
-    const secondSaveButton = wrapper
-      .findAll('button')
-      .find((button) => button.text() === '保存草稿');
-    if (!secondSaveButton) throw new Error('Save draft button is missing.');
-    await secondSaveButton.trigger('click');
+    vi.mocked(updateWorkflow).mockResolvedValue({
+      id: 'workflow-a',
+      workspaceId: 'workspace-a',
+      applicationId: 'application-a',
+      name: '新名称',
+      description: '简介说明',
+      status: 'draft',
+      draftRevision: 1,
+      draftSchemaVersion: '1.0',
+      createdAt: '2026-11-24T00:00:00.000Z',
+      updatedAt: '2026-11-24T00:00:00.000Z',
+      draftDefinition: definition,
+      draftLayout: createEmptyWorkflowLayout(),
+      application: { id: 'application-a', name: '助手' },
+    });
+
+    await wrapper.get('input[type="text"]').setValue('新名称');
+    await wrapper.get('textarea').setValue('简介说明');
+    await wrapper.get('form.detail-form').trigger('submit');
     await flushPromises();
-    expect(wrapper.text()).toContain('保存冲突');
-    await wrapper.get('.draft-feedback button').trigger('click');
-    await flushPromises();
-    expect(getWorkflowDraft).toHaveBeenCalledTimes(2);
-    expect(wrapper.text()).not.toContain('保存冲突');
-    expect(saveWorkflowDraft).toHaveBeenCalledWith(
-      'workspace-a',
-      'workflow-a',
-      expect.objectContaining({ expectedRevision: 1 }),
-    );
+
+    expect(updateWorkflow).toHaveBeenCalledWith('workspace-a', 'workflow-a', {
+      name: '新名称',
+      description: '简介说明',
+    });
+    expect(wrapper.text()).toContain('工作流信息已保存。');
   });
 });

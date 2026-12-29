@@ -16,8 +16,8 @@ const detailText = computed(() => {
       : {};
   const datasetId = typeof config.knowledgeBaseId === 'string' ? config.knowledgeBaseId.trim() : '';
   const topK = typeof config.topK === 'number' ? config.topK : 5;
-  if (!datasetId) return `Top ${topK} · 请选择知识库`;
-  return `Top ${topK} · 知识库 ${datasetId.slice(0, 8)}…`;
+  if (!datasetId) return `检索 Top ${topK} · 待关联知识库`;
+  return `检索 Top ${topK} · 已关联知识库`;
 });
 </script>
 

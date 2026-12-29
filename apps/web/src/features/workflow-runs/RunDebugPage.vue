@@ -9,6 +9,7 @@ import { runLabels, timeText } from './debug-data';
 import { runRequestError } from './run-stream';
 import type { Page } from './debug-data';
 import type { RunSummary } from './run-stream';
+import AppIcon from '@/components/ui/AppIcon.vue';
 
 const auth = useAuthStore();
 const workspace = useWorkspaceStore();
@@ -18,6 +19,9 @@ const routeWorkspaceId = computed(() => route.query.workspaceId);
 const explicitWorkspace = computed(() => routeWorkspaceId.value !== undefined);
 const hasRun = computed(() => route.query.runId !== undefined);
 const runId = computed(() => (typeof route.query.runId === 'string' ? route.query.runId : ''));
+const activeRunId = computed(
+  () => runId.value || (!hasRun.value && rows.value.length ? (rows.value[0]?.runId ?? '') : ''),
+);
 const waitingForWorkspace = computed(() =>
   Boolean(auth.user && !workspace.error && (!workspace.hasLoaded || workspace.isLoading)),
 );
@@ -100,7 +104,6 @@ watch(
 
 <template>
   <main class="run-debug-page">
-    <h1>运行调试</h1>
     <p v-if="waitingForWorkspace" role="status">正在确认工作空间权限…</p>
     <div v-else-if="workspace.error" role="alert">
       {{ workspace.error }}
@@ -123,18 +126,57 @@ watch(
       <RouterLink :to="{ name: 'run-debug' }">返回运行列表</RouterLink>
     </div>
     <p v-else-if="!workspaceId">请选择工作空间。</p>
-    <template v-else>
-      <details class="run-list" open>
-        <summary>工作空间运行历史</summary>
-        <div class="run-list__navigation">
+    <div v-else class="run-debug-split">
+      <!-- 左侧运行历史侧栏（w-80 / 320px，默认高亮首条） -->
+      <aside class="run-history-sidebar" aria-label="工作空间运行历史">
+        <div class="run-history-sidebar__head">
+          <div class="run-history-sidebar__title">
+            <strong>运行历史</strong>
+            <span class="mono">{{ total }}</span>
+          </div>
           <button
-            class="editor-button editor-button--secondary"
+            class="run-icon-btn"
             type="button"
             :disabled="busy"
+            aria-label="刷新列表"
+            title="刷新列表"
             @click="reload++"
           >
-            刷新列表
+            <AppIcon name="refresh" :size="14" />
           </button>
+        </div>
+
+        <p v-if="failed" class="run-sidebar-msg run-sidebar-msg--err" role="alert">
+          运行历史加载失败：{{ historyError }}
+        </p>
+        <p v-else-if="busy && !rows.length" class="run-sidebar-msg">正在加载运行历史…</p>
+        <p v-else-if="!rows.length" class="run-sidebar-msg">此工作空间暂无运行记录。</p>
+
+        <ul v-else class="run-sidebar-list">
+          <li v-for="run in rows" :key="run.runId">
+            <RouterLink
+              class="run-pill-item"
+              :class="{ 'run-pill-item--active': activeRunId === run.runId }"
+              :to="{ name: 'run-debug', query: { workspaceId, runId: run.runId } }"
+              :aria-current="activeRunId === run.runId ? 'true' : undefined"
+            >
+              <div class="run-pill-item__top">
+                <span class="run-pill-item__name">{{ run.workflow.name }}</span>
+                <span class="run-pill-item__status" :data-status="run.status">{{
+                  run.cancelRequestedAt && run.status === 'running'
+                    ? '正在取消'
+                    : runLabels[run.status]
+                }}</span>
+              </div>
+              <div class="run-pill-item__meta mono">
+                <span>{{ timeText(run.createdAt) }}</span>
+                <span>{{ run.runId.slice(0, 8) }}</span>
+              </div>
+            </RouterLink>
+          </li>
+        </ul>
+
+        <div v-if="total > 10" class="run-sidebar-pager">
           <button
             class="editor-button editor-button--secondary"
             type="button"
@@ -143,6 +185,7 @@ watch(
           >
             上一页
           </button>
+          <span class="mono">第 {{ page }} 页</span>
           <button
             class="editor-button editor-button--secondary"
             type="button"
@@ -151,38 +194,25 @@ watch(
           >
             下一页
           </button>
-          <span>第 {{ page }} 页 · {{ total }} 次运行</span>
         </div>
-        <p v-if="failed" role="alert">运行历史加载失败：{{ historyError }}</p>
-        <p v-else-if="busy">正在加载运行历史…</p>
-        <p v-else-if="!rows.length">此工作空间暂无运行记录。</p>
-        <ul v-else>
-          <li v-for="run in rows" :key="run.runId">
-            <RouterLink
-              :to="{ name: 'run-debug', query: { workspaceId, runId: run.runId } }"
-              :aria-current="runId === run.runId ? 'true' : undefined"
-            >
-              {{ run.workflow.name }} · {{ timeText(run.createdAt) }} ·
-              {{
-                run.cancelRequestedAt && run.status === 'running'
-                  ? '正在取消'
-                  : runLabels[run.status]
-              }}
-            </RouterLink>
-          </li>
-        </ul>
-      </details>
-      <RunDebugDetail
-        v-if="runId && auth.user"
-        :key="JSON.stringify([auth.user.id, workspaceId, runId])"
-        :workspace-id="workspaceId"
-        :run-id="runId"
-        :can-cancel="canCancel"
-        @changed="reload++"
-      />
-      <p v-else-if="hasRun" role="alert">运行不存在或不可访问。</p>
-      <p v-else>选择一次运行以打开详情。</p>
-    </template>
+      </aside>
+
+      <!-- 右侧遥测与执行快照详情区 -->
+      <section class="run-debug-main" aria-label="运行遥测与快照详情">
+        <RunDebugDetail
+          v-if="activeRunId && auth.user"
+          :key="JSON.stringify([auth.user.id, workspaceId, activeRunId])"
+          :workspace-id="workspaceId"
+          :run-id="activeRunId"
+          :can-cancel="canCancel"
+          @changed="reload++"
+        />
+        <p v-else-if="hasRun" class="run-empty-card" role="alert">运行不存在或不可访问。</p>
+        <p v-else-if="!busy" class="run-empty-card">
+          此工作空间暂无运行记录，请先在空间画布中运行一次工作流。
+        </p>
+      </section>
+    </div>
   </main>
 </template>
 
@@ -190,36 +220,215 @@ watch(
 .run-debug-page {
   min-width: 0;
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
-h1 {
-  margin: 0;
+
+.run-debug-split {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
 }
-.run-list {
-  padding: 14px;
-  border: 1px solid var(--af-color-border);
-  border-radius: 8px;
-  background: var(--af-color-surface);
-}
-.run-list summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.run-list__navigation {
+
+.run-history-sidebar {
+  position: sticky;
+  top: 86px;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 186px);
+  padding: 16px;
+  border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-xl);
+  background: var(--af-color-surface);
+  box-shadow: var(--af-shadow-card);
+  overflow: hidden;
+}
+
+.run-history-sidebar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.run-history-sidebar__title {
+  display: flex;
   align-items: center;
   gap: 8px;
-  margin-block: 10px;
 }
-ul {
-  margin-bottom: 0;
-  padding-left: 20px;
-}
-li {
-  padding: 3px 0;
-}
-[aria-current='true'] {
+
+.run-history-sidebar__title strong {
+  color: var(--af-color-text);
+  font-size: 14.5px;
   font-weight: 700;
+}
+
+.run-history-sidebar__title span {
+  padding: 2px 8px;
+  border-radius: var(--af-radius-pill);
+  background: var(--af-color-surface-muted);
+  color: var(--af-color-text-subtle);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.run-icon-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--af-color-border);
+  border-bottom: 2px solid var(--af-color-border-strong);
+  border-radius: 10px;
+  background: var(--af-color-surface);
+  color: var(--af-color-text-muted);
+  cursor: pointer;
+}
+
+.run-icon-btn:hover:not(:disabled) {
+  background: var(--af-color-surface-muted);
+  color: var(--af-color-text);
+}
+
+.run-sidebar-msg {
+  margin: 0;
+  color: var(--af-color-text-muted);
+  font-size: 12.5px;
+}
+
+.run-sidebar-msg--err {
+  color: var(--af-color-danger-border);
+}
+
+.run-sidebar-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 2px 4px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.run-pill-item {
+  display: grid;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--af-color-border);
+  border-bottom: 3px solid var(--af-color-border-strong);
+  border-radius: 14px;
+  background: var(--af-color-surface);
+  color: var(--af-color-text);
+  text-decoration: none;
+  font-size: 12.5px;
+  transition:
+    transform 180ms var(--af-ease-spring),
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.run-pill-item:hover {
+  transform: translateY(-1px);
+  background: var(--af-color-surface-muted);
+}
+
+.run-pill-item--active {
+  border-color: #18181b;
+  background: #f4f4f5;
+  box-shadow: 0 0 0 1px #18181b;
+}
+
+.run-pill-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.run-pill-item__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--af-color-text);
+}
+
+.run-pill-item__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--af-color-text-subtle);
+  font-size: 11px;
+}
+
+.run-pill-item__status {
+  padding: 2px 8px;
+  border-radius: var(--af-radius-pill);
+  background: var(--af-color-surface-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.run-pill-item__status[data-status='succeeded'] {
+  background: var(--af-color-success-soft);
+  color: var(--af-color-success-border);
+}
+
+.run-pill-item__status[data-status='failed'] {
+  background: var(--af-color-danger-soft);
+  color: var(--af-color-danger-border);
+}
+
+.run-pill-item__status[data-status='running'],
+.run-pill-item__status[data-status='queued'] {
+  background: var(--af-color-primary-soft);
+  color: var(--af-color-primary-hover);
+}
+
+.run-pill-item__status[data-status='waiting_approval'] {
+  background: var(--af-color-warning-soft);
+  color: var(--af-color-warning-border);
+}
+
+.run-sidebar-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--af-color-border);
+  font-size: 11.5px;
+  color: var(--af-color-text-muted);
+}
+
+.run-debug-main {
+  min-width: 0;
+}
+
+.run-empty-card {
+  margin: 0;
+  padding: 28px 24px;
+  border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-xl);
+  background: var(--af-color-surface);
+  color: var(--af-color-text-muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+@media (max-width: 980px) {
+  .run-debug-split {
+    grid-template-columns: 1fr;
+  }
+
+  .run-history-sidebar {
+    position: static;
+    max-height: none;
+  }
 }
 </style>

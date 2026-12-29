@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import PageHeader from '@/components/common/PageHeader.vue';
 import SectionCard from '@/components/common/SectionCard.vue';
 import StatCard from '@/components/common/StatCard.vue';
 import EmptyState from '@/components/feedback/EmptyState.vue';
@@ -11,6 +10,9 @@ import { useRouter } from 'vue-router';
 import { useWorkspaceStore } from '@/stores/workspaces';
 import LoadingState from '@/components/feedback/LoadingState.vue';
 import ErrorState from '@/components/feedback/ErrorState.vue';
+import MascotAvatar from '@/components/ui/MascotAvatar.vue';
+import GeometricBadge from '@/components/ui/GeometricBadge.vue';
+import AppIcon from '@/components/ui/AppIcon.vue';
 
 const router = useRouter();
 const workspace = useWorkspaceStore();
@@ -74,27 +76,30 @@ function scrollToSection(id: string) {
 
 <template>
   <div class="dashboard-page">
-    <PageHeader
-      title="工作台"
-      description="从这里查看平台状态，并了解 AgentFlow Studio 的开发路径。"
-    />
-
     <section class="welcome-panel" aria-labelledby="welcome-title">
       <div class="welcome-panel__main">
-        <span class="welcome-panel__eyebrow">DEVELOPER WORKSPACE</span>
-        <h2 id="welcome-title">AgentFlow Studio</h2>
-        <p>面向 AI 应用开发的可视化工作台。逐步构建应用管理、工作流编排、调试和发布能力。</p>
+        <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 10px">
+          <MascotAvatar :size="58" />
+          <div>
+            <span class="welcome-panel__eyebrow">SPATIAL AGENT WORKBENCH</span>
+            <h2 id="welcome-title" style="margin-top: 4px">AgentFlow Studio</h2>
+          </div>
+        </div>
+        <p>
+          面向 AI 应用开发的可视化空间工作台。以模块化积木编排工作流、知识检索、Agent
+          对话与受控工具治理。
+        </p>
         <div class="welcome-panel__actions">
           <button
             class="button button--primary"
             type="button"
             @click="scrollToSection('quick-start')"
           >
-            了解开发流程
-            <span aria-hidden="true">→</span>
+            <span>了解开发流程</span>
+            <AppIcon name="arrow-right" :size="15" />
           </button>
           <span class="welcome-panel__phase">
-            当前阶段 <el-tag type="info" effect="plain">1C · 应用与工作流管理</el-tag>
+            当前阶段 <el-tag type="info" effect="plain">空间画布 · 模块化触感工作台</el-tag>
           </span>
         </div>
       </div>
@@ -155,8 +160,8 @@ function scrollToSection(id: string) {
             type="button"
             @click="router.push({ name: 'workflow-detail', params: { workflowId: flow.id } })"
           >
-            <span class="dashboard-recent-item__mark">流</span
-            ><span class="dashboard-recent-item__copy"
+            <GeometricBadge icon="canvas" tone="blue" size="sm" />
+            <span class="dashboard-recent-item__copy"
               ><strong>{{ flow.name }}</strong
               ><small>{{ flow.application.name }}</small></span
             ><span class="dashboard-recent-item__date">{{
@@ -166,7 +171,7 @@ function scrollToSection(id: string) {
         </div>
         <ErrorState v-else-if="summaryError" :description="summaryError" @retry="loadSummary" />
         <div v-if="summary" class="dashboard-section-link">
-          <button class="text-link" type="button" @click="router.push({ name: 'workflows' })">
+          <button class="text-link" type="button" @click="router.push('/')">
             查看全部工作流 →
           </button>
         </div>

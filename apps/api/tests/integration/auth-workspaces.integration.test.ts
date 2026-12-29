@@ -752,6 +752,33 @@ describe('real HTTP authentication and workspace authorization', () => {
       expect(archiveWorkflow.response.status).toBe(201);
       expect((archiveWorkflow.body as { status: string }).status).toBe('archived');
     }
+    const activeWorkflows = await request<{ total: number }>(
+      `${base}/applications/${createdApplication.body.id}/workflows?status=active`,
+      { headers: auth },
+    );
+    expect(activeWorkflows.response.status).toBe(200);
+    expect(activeWorkflows.body.total).toBe(0);
+
+    const restoredWorkflow = await request<{ status: string }>(
+      `${base}/workflows/${createdWorkflow.body.id}/restore`,
+      { method: 'POST', headers: auth },
+    );
+    expect(restoredWorkflow.response.status).toBe(201);
+    expect(restoredWorkflow.body.status).toBe('draft');
+    const activeAfterRestore = await request<{ total: number }>(
+      `${base}/applications/${createdApplication.body.id}/workflows?status=active`,
+      { headers: auth },
+    );
+    expect(activeAfterRestore.body.total).toBe(1);
+    const rearchivedWorkflow = await request(
+      `${base}/workflows/${createdWorkflow.body.id}/archive`,
+      {
+        method: 'POST',
+        headers: auth,
+      },
+    );
+    expect(rearchivedWorkflow.response.status).toBe(201);
+
     const archiveApplication = await request(
       `${base}/applications/${createdApplication.body.id}/archive`,
       { method: 'POST', headers: auth },

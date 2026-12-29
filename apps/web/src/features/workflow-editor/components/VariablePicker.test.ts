@@ -24,19 +24,17 @@ function candidate(overrides: Partial<VariableCandidate> = {}): VariableCandidat
 }
 
 describe('VariablePicker', () => {
-  it('groups variable options and inserts a selected legal reference', async () => {
+  it('renders monochrome Zinc pills for available candidates and inserts on click', async () => {
     const wrapper = mount(VariablePicker, {
       props: { candidates: [candidate()] },
     });
-    await wrapper.get('summary').trigger('click');
-    expect(wrapper.text()).toContain('Start Input');
-    expect(wrapper.text()).toContain('string');
-    await wrapper.get('.editor-variable-picker__option').trigger('click');
+    const pill = wrapper.get('.macaron-var-pill');
+    expect(pill.text()).toBe('Start Input/message');
+    await pill.trigger('click');
     expect(wrapper.emitted('select')).toEqual([['{{start.output.message}}']]);
-    expect(wrapper.get('details').attributes('open')).toBeUndefined();
   });
 
-  it('searches by source or field and disables unavailable references with an explanation', async () => {
+  it('hides unavailable candidates so only legal upstream references are shown', () => {
     const unavailable = candidate({
       sourceNodeId: 'other',
       sourceNodeName: 'Later Node',
@@ -48,15 +46,8 @@ describe('VariablePicker', () => {
     const wrapper = mount(VariablePicker, {
       props: { candidates: [candidate(), unavailable] },
     });
-    await wrapper.get('summary').trigger('click');
-    await wrapper.get('input[type="search"]').setValue('message');
-    expect(wrapper.text()).toContain('output.message');
-    expect(wrapper.text()).not.toContain('Later Node');
-    await wrapper.get('input[type="search"]').setValue('Later Node');
-    const button = wrapper.get('.editor-variable-picker__option');
-    expect(button.attributes('disabled')).toBeDefined();
-    expect(button.attributes('title')).toContain('下游');
-    await button.trigger('click');
-    expect(wrapper.emitted('select')).toBeUndefined();
+    const pills = wrapper.findAll('.macaron-var-pill');
+    expect(pills).toHaveLength(1);
+    expect(pills[0]!.text()).toContain('Start Input/message');
   });
 });

@@ -15,6 +15,9 @@ export type SafeMarkdownInline =
 
 export type SafeMarkdownBlock =
   | { type: 'paragraph'; children: SafeMarkdownInline[] }
+  | { type: 'heading'; level: 1 | 2 | 3 | 4; children: SafeMarkdownInline[] }
+  | { type: 'list'; ordered: boolean; items: SafeMarkdownInline[][] }
+  | { type: 'table'; headers: SafeMarkdownInline[][]; rows: SafeMarkdownInline[][][] }
   | { type: 'code'; text: string; language: string };
 
 function parseInline(source: string): SafeMarkdownInline[] {
@@ -48,12 +51,99 @@ function parseInline(source: string): SafeMarkdownInline[] {
   return parts;
 }
 
+function splitTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map((cell) => cell.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|')) return false;
+  const cells = splitTableRow(trimmed);
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
 function paragraphBlocks(source: string): SafeMarkdownBlock[] {
-  return source
-    .split(/\n\s*\n/)
-    .map((text) => text.trim())
-    .filter(Boolean)
-    .map((text) => ({ type: 'paragraph', children: parseInline(text) }));
+  const lines = source.replace(/\r\n/g, '\n').split('\n');
+  const blocks: SafeMarkdownBlock[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const raw = lines[i] ?? '';
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Markdown heading (# ~ ####)
+    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      blocks.push({
+        type: 'heading',
+        level: headingMatch[1]!.length as 1 | 2 | 3 | 4,
+        children: parseInline(headingMatch[2]!.trim()),
+      });
+      i += 1;
+      continue;
+    }
+
+    // GFM Markdown table
+    const nextLine = lines[i + 1] ?? '';
+    if (trimmed.includes('|') && isTableSeparator(nextLine)) {
+      const headers = splitTableRow(trimmed).map((cell) => parseInline(cell));
+      const rows: SafeMarkdownInline[][][] = [];
+      i += 2;
+      while (i < lines.length) {
+        const rowLine = (lines[i] ?? '').trim();
+        if (!rowLine || !rowLine.includes('|')) break;
+        const cells = splitTableRow(rowLine);
+        while (cells.length < headers.length) cells.push('');
+        rows.push(cells.slice(0, headers.length).map((cell) => parseInline(cell)));
+        i += 1;
+      }
+      blocks.push({ type: 'table', headers, rows });
+      continue;
+    }
+
+    // Unordered or ordered list
+    const unorderedMatch = /^[-*+]\s+(.+)$/.exec(trimmed);
+    const orderedMatch = /^\d+\.\s+(.+)$/.exec(trimmed);
+    if (unorderedMatch || orderedMatch) {
+      const ordered = Boolean(orderedMatch);
+      const items: SafeMarkdownInline[][] = [];
+      while (i < lines.length) {
+        const itemLine = (lines[i] ?? '').trim();
+        const match = ordered ? /^\d+\.\s+(.+)$/.exec(itemLine) : /^[-*+]\s+(.+)$/.exec(itemLine);
+        if (!match) break;
+        items.push(parseInline(match[1]!.trim()));
+        i += 1;
+      }
+      blocks.push({ type: 'list', ordered, items });
+      continue;
+    }
+
+    // Regular paragraph until blank line or next block syntax
+    const paragraphLines: string[] = [trimmed];
+    i += 1;
+    while (i < lines.length) {
+      const next = (lines[i] ?? '').trim();
+      if (!next) break;
+      if (
+        /^#{1,4}\s+/.test(next) ||
+        /^[-*+]\s+/.test(next) ||
+        /^\d+\.\s+/.test(next) ||
+        (next.includes('|') && isTableSeparator(lines[i + 1] ?? ''))
+      ) {
+        break;
+      }
+      paragraphLines.push(next);
+      i += 1;
+    }
+    blocks.push({ type: 'paragraph', children: parseInline(paragraphLines.join('\n')) });
+  }
+
+  return blocks;
 }
 
 /** Returns text-only nodes and a small safe Markdown subset; Vue renders text as escaped nodes. */

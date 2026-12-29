@@ -6,10 +6,14 @@ export interface AuthenticatedUser {
   id: Identifier;
   email: string;
   displayName: string | null;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
 }
 
 export interface AuthSessionResponse {
   accessToken: string;
+  expiresAt: number;
   user: AuthenticatedUser;
 }
 
@@ -61,6 +65,7 @@ export function hasWorkspacePermission(
 export interface WorkspaceSummary {
   id: Identifier;
   name: string;
+  description?: string | null;
   slug: string;
   createdAt: string;
   role: WorkspaceMemberRole;
@@ -71,8 +76,28 @@ export interface WorkspaceMemberSummary {
   userId: Identifier;
   email: string;
   displayName: string | null;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
   role: WorkspaceMemberRole;
   createdAt: string;
+}
+
+export interface WorkspaceInviteSummary {
+  id: Identifier;
+  workspaceId: Identifier;
+  tokenPreview: string;
+  role: WorkspaceMemberRole;
+  expiresAt: string;
+  createdAt: string;
+  token?: string;
+}
+
+export interface PublicInvitePreview {
+  workspaceName: string;
+  role: WorkspaceMemberRole;
+  expiresAt: string;
+  status: 'active' | 'expired' | 'revoked' | 'accepted';
 }
 
 export interface ApplicationSummary {

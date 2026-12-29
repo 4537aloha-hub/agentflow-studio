@@ -158,6 +158,12 @@ async function claimIndexVersion(
     ) {
       return null;
     }
+    const dataset = await tx.dataset.findFirst({
+      where: { id: candidate.datasetId, workspaceId: candidate.workspaceId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!dataset) return null;
+
     if (candidate.leaseExpiresAt && candidate.leaseExpiresAt > now) return null;
     const expiresAt = new Date(now.getTime() + leaseMs);
     const claimed = await tx.documentIndexVersion.updateMany({
@@ -303,12 +309,16 @@ async function persistIndex(
   await db.$transaction(
     async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "KnowledgeDocument"
-      WHERE "id" = ${input.documentId}::uuid
-        AND "workspaceId" = ${input.workspaceId}::uuid
-        AND "knowledgeBaseId" = ${input.datasetId}::uuid
-        AND "status" <> 'deleting'
-      FOR UPDATE
+      SELECT document."id" FROM "KnowledgeDocument" AS document
+      INNER JOIN "KnowledgeBase" AS knowledgeBase
+        ON knowledgeBase."id" = document."knowledgeBaseId"
+       AND knowledgeBase."workspaceId" = document."workspaceId"
+       AND knowledgeBase."deletedAt" IS NULL
+      WHERE document."id" = ${input.documentId}::uuid
+        AND document."workspaceId" = ${input.workspaceId}::uuid
+        AND document."knowledgeBaseId" = ${input.datasetId}::uuid
+        AND document."status" <> 'deleting'
+      FOR UPDATE OF document
     `;
       if (!locked.length) throw new Error('Document was deleted before its index was committed.');
       const version = await tx.documentIndexVersion.findFirst({

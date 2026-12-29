@@ -3382,6 +3382,34 @@ describe('Model Profiles management, AES-256-GCM encryption, SSRF protection and
     expect(testRes.status).toBe(200);
     expect(testRes.body).toMatchObject({ ok: true, status: 'ok' });
 
+    const profilesBeforeDraftTest = await db.modelProfile.count({
+      where: { workspaceId: owner.workspaceId },
+    });
+    const draftTest = await api<{ ok: boolean; model: string; message: string }>(
+      `/workspaces/${owner.workspaceId}/model-profiles/test-connection`,
+      {
+        token: owner.token,
+        method: 'POST',
+        body: { provider: 'mock', model: 'unsaved-mock-model' },
+      },
+    );
+    expect(draftTest.status).toBe(200);
+    expect(draftTest.body).toMatchObject({ ok: true, model: 'unsaved-mock-model' });
+    expect(draftTest.body.message).toContain('未发起外部请求');
+    expect(await db.modelProfile.count({ where: { workspaceId: owner.workspaceId } })).toBe(
+      profilesBeforeDraftTest,
+    );
+
+    const viewerDraftTest = await api(
+      `/workspaces/${owner.workspaceId}/model-profiles/test-connection`,
+      {
+        token: viewer.token,
+        method: 'POST',
+        body: { provider: 'mock', model: 'unsaved-mock-model' },
+      },
+    );
+    expect(viewerDraftTest.status).toBe(403);
+
     // 4. Viewer can list (without secret) but cannot create/test/delete; outsider receives 403.
     const viewerList = await api<{ items: Array<{ id: string }> }>(
       `/workspaces/${owner.workspaceId}/model-profiles`,

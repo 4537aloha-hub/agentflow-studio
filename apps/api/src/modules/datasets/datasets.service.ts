@@ -52,6 +52,16 @@ export class DatasetsService {
   ) {}
 
   async create(workspaceId: string, userId: string, dto: CreateDatasetDto) {
+    const existing = await this.database.client.dataset.findFirst({
+      where: { workspaceId, name: dto.name, deletedAt: null },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ConflictException({
+        code: 'DATASET_NAME_EXISTS',
+        message: '工作空间中已存在同名知识库',
+      });
+    }
     try {
       const dataset = await this.database.client.dataset.create({
         data: {
@@ -67,7 +77,7 @@ export class DatasetsService {
       if (isUniqueViolation(error)) {
         throw new ConflictException({
           code: 'DATASET_NAME_EXISTS',
-          message: '该工作空间已存在同名知识库。',
+          message: '工作空间中已存在同名知识库',
         });
       }
       throw error;
@@ -75,18 +85,38 @@ export class DatasetsService {
   }
 
   async list(workspaceId: string, query: DatasetListQueryDto) {
+    const where: Prisma.DatasetWhereInput = {
+      workspaceId,
+      deletedAt: null,
+      ...(query.search
+        ? {
+            OR: [
+              { name: { contains: query.search, mode: 'insensitive' as const } },
+              { description: { contains: query.search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+      ...(query.status === 'ready'
+        ? { documents: { some: {} } }
+        : query.status === 'empty'
+          ? { documents: { none: {} } }
+          : {}),
+    };
+
     const [items, total] = await Promise.all([
       this.database.client.dataset.findMany({
-        where: { workspaceId },
+        where,
         include: datasetInclude,
         orderBy: { updatedAt: 'desc' },
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
-      this.database.client.dataset.count({ where: { workspaceId } }),
+      this.database.client.dataset.count({ where }),
     ]);
+
+    const refMap = await this.activeWorkflowReferenceMap(workspaceId, items.map((item) => item.id));
     return {
-      items: items.map((item) => this.datasetView(item)),
+      items: items.map((item) => this.datasetView(item, refMap.get(item.id) ?? [])),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -95,13 +125,17 @@ export class DatasetsService {
 
   async get(workspaceId: string, datasetId: string) {
     const dataset = await this.database.client.dataset.findFirst({
-      where: { id: datasetId, workspaceId },
+      where: { id: datasetId, workspaceId, deletedAt: null },
       include: datasetInclude,
     });
     if (!dataset) await this.throwForForeignDataset(workspaceId, datasetId);
     if (!dataset)
-      throw new NotFoundException({ code: 'DATASET_NOT_FOUND', message: '知识库不存在。' });
-    return this.datasetView(dataset);
+      throw new NotFoundException({
+        code: 'DATASET_NOT_FOUND',
+        message: '知识库不存在或已删除。',
+      });
+    const refMap = await this.activeWorkflowReferenceMap(workspaceId, [datasetId]);
+    return this.datasetView(dataset, refMap.get(datasetId) ?? []);
   }
 
   async uploadPolicy(workspaceId: string, datasetId: string) {
@@ -346,6 +380,10 @@ export class DatasetsService {
         AND indexVersion."workspaceId" = chunk."workspaceId"
         AND indexVersion."datasetId" = chunk."datasetId"
         AND indexVersion."documentId" = chunk."documentId"
+      INNER JOIN "KnowledgeBase" AS knowledgeBase
+        ON knowledgeBase."id" = chunk."datasetId"
+        AND knowledgeBase."workspaceId" = chunk."workspaceId"
+        AND knowledgeBase."deletedAt" IS NULL
       INNER JOIN "KnowledgeDocument" AS document
         ON document."id" = chunk."documentId"
         AND document."workspaceId" = chunk."workspaceId"
@@ -511,50 +549,86 @@ export class DatasetsService {
     }
   }
 
-  async delete(workspaceId: string, datasetId: string, documentId: string): Promise<void> {
-    const document = await this.findDocument(workspaceId, datasetId, documentId);
-    if (!document.fileRecord) {
-      await this.database.client.$transaction([
-        this.database.client.document.delete({ where: { id: document.id } }),
-        this.database.client.dataset.update({
-          where: { id: document.datasetId },
-          data: { updatedAt: new Date() },
-        }),
-      ]);
-      return;
+  async deleteDataset(workspaceId: string, datasetId: string) {
+    const dataset = await this.database.client.dataset.findFirst({
+      where: { id: datasetId, workspaceId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (!dataset) {
+      await this.throwForForeignDataset(workspaceId, datasetId);
+      throw new NotFoundException({
+        code: 'DATASET_NOT_FOUND',
+        message: '知识库不存在或已删除。',
+      });
     }
+
+    const refMap = await this.activeWorkflowReferenceMap(workspaceId, [datasetId]);
+    const references = refMap.get(datasetId) ?? [];
+    if (references.length) {
+      throw new ConflictException({
+        code: 'DATASET_REFERENCED_BY_WORKFLOWS',
+        message: `该知识库正被 ${references.length} 个工作流引用，请先解除引用后再删除。`,
+        refCount: references.length,
+        references,
+      });
+    }
+
+    const deletedAt = new Date();
+    const result = await this.database.client.dataset.updateMany({
+      where: { id: datasetId, workspaceId, deletedAt: null },
+      data: { deletedAt },
+    });
+    if (result.count !== 1) {
+      throw new NotFoundException({
+        code: 'DATASET_NOT_FOUND',
+        message: '知识库不存在或已删除。',
+      });
+    }
+    return { id: datasetId, name: dataset.name, deletedAt };
+  }
+
+  async delete(workspaceId: string, datasetId: string, documentId: string): Promise<void> {
+    await this.get(workspaceId, datasetId);
+    const document = await this.findDocument(workspaceId, datasetId, documentId);
+    if (document.status === 'deleting') {
+      throw new ConflictException({
+        code: 'DOCUMENT_DELETE_IN_PROGRESS',
+        message: '文件删除操作仍在处理中。',
+      });
+    }
+
     await this.database.client.$transaction([
       this.database.client.document.update({
         where: { id: document.id },
-        data: { status: 'deleting' },
+        data: { status: 'deleting', errorCode: null, errorMessage: null },
       }),
-      this.database.client.fileRecord.update({
-        where: { id: document.fileRecord.id },
-        data: { status: 'deleting' },
-      }),
+      ...(document.fileRecord
+        ? [
+            this.database.client.fileRecord.update({
+              where: { id: document.fileRecord.id },
+              data: { status: 'deleting', leaseExpiresAt: null },
+            }),
+          ]
+        : []),
     ]);
+
     try {
-      await this.storage.delete(document.fileRecord.storedKey);
-    } catch (error) {
-      await this.markDeleteFailure(document);
-      throw this.storageError(error);
-    }
-    try {
+      if (document.fileRecord?.storedKey) {
+        await this.storage.delete(document.fileRecord.storedKey);
+      }
       await this.database.client.$transaction([
         this.database.client.document.delete({ where: { id: document.id } }),
-        this.database.client.fileRecord.delete({ where: { id: document.fileRecord.id } }),
+        ...(document.fileRecord
+          ? [this.database.client.fileRecord.delete({ where: { id: document.fileRecord.id } })]
+          : []),
         this.database.client.dataset.update({
-          where: { id: document.datasetId },
+          where: { id: datasetId },
           data: { updatedAt: new Date() },
         }),
       ]);
     } catch (error) {
-      const remaining = await this.database.client.document.findUnique({
-        where: { id: document.id },
-      });
-      if (!remaining) return;
       await this.markDeleteFailure(document);
-      throw error;
+      throw this.storageError(error);
     }
   }
 
@@ -694,21 +768,12 @@ export class DatasetsService {
     datasetId: string,
     documentId: string,
   ): Promise<DocumentWithFile> {
+    await this.get(workspaceId, datasetId);
     const document = await this.database.client.document.findFirst({
       where: { id: documentId, workspaceId, datasetId },
       include: documentInclude,
     });
     if (!document) {
-      const foreign = await this.database.client.document.findUnique({
-        where: { id: documentId },
-        select: { workspaceId: true },
-      });
-      if (foreign && foreign.workspaceId !== workspaceId) {
-        throw new ForbiddenException({
-          code: 'WORKSPACE_FORBIDDEN',
-          message: '无权访问该工作空间的文件。',
-        });
-      }
       throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: '文档不存在。' });
     }
     return document;
@@ -743,13 +808,18 @@ export class DatasetsService {
     return hash.digest('hex');
   }
 
-  private datasetView(dataset: Prisma.DatasetGetPayload<{ include: typeof datasetInclude }>) {
+  private datasetView(
+    dataset: Prisma.DatasetGetPayload<{ include: typeof datasetInclude }>,
+    references: Array<{ id: string; name: string }> = [],
+  ) {
     return {
       id: dataset.id,
       workspaceId: dataset.workspaceId,
       name: dataset.name,
       description: dataset.description,
       documentCount: dataset._count.documents,
+      workflowRefCount: references.length,
+      workflowReferences: references,
       createdAt: dataset.createdAt,
       updatedAt: dataset.updatedAt,
     };
@@ -849,6 +919,49 @@ export class DatasetsService {
       code: 'FILE_STORAGE_UNAVAILABLE',
       message: '本地文件存储暂不可用，请稍后重试。',
     });
+  }
+
+  private async activeWorkflowReferenceMap(
+    workspaceId: string,
+    datasetIds: string[],
+  ): Promise<Map<string, Array<{ id: string; name: string }>>> {
+    const map = new Map<string, Array<{ id: string; name: string }>>();
+    const set = new Set(datasetIds);
+    for (const datasetId of datasetIds) map.set(datasetId, []);
+
+    const workflows = await this.database.client.workflow.findMany({
+      where: { workspaceId, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        draftDefinition: true,
+        versions: { select: { definition: true } },
+      },
+    });
+
+    const collectIds = (definition: unknown, target: Set<string>) => {
+      if (!definition || typeof definition !== 'object') return;
+      const record = definition as { nodes?: unknown };
+      if (!Array.isArray(record.nodes)) return;
+      for (const node of record.nodes) {
+        if (!node || typeof node !== 'object') continue;
+        const nodeRecord = node as { type?: unknown; config?: unknown };
+        if (nodeRecord.type !== 'core.knowledge_retrieval') continue;
+        if (!nodeRecord.config || typeof nodeRecord.config !== 'object') continue;
+        const kbId = (nodeRecord.config as { knowledgeBaseId?: unknown }).knowledgeBaseId;
+        if (typeof kbId === 'string' && set.has(kbId)) target.add(kbId);
+      }
+    };
+
+    for (const workflow of workflows) {
+      const refs = new Set<string>();
+      collectIds(workflow.draftDefinition, refs);
+      for (const version of workflow.versions) collectIds(version.definition, refs);
+      for (const datasetId of refs) {
+        map.get(datasetId)!.push({ id: workflow.id, name: workflow.name });
+      }
+    }
+    return map;
   }
 }
 

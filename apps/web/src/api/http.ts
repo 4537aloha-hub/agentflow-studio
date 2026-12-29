@@ -1,4 +1,5 @@
 import type { AuthSessionResponse } from '@agentflow/shared-types';
+import { resolveHttpErrorMessage, showAppError } from '@/utils/notify';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api';
 
@@ -13,6 +14,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code: string,
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -23,6 +25,7 @@ interface ApiErrorResponse {
   statusCode?: number;
   code?: string;
   message?: string;
+  [key: string]: unknown;
 }
 
 export function setAccessToken(token: string | null): void {
@@ -69,10 +72,21 @@ async function readError(response: Response): Promise<ApiError> {
     // Keep a stable fallback when the upstream did not return JSON.
   }
   return new ApiError(
-    typeof body.message === 'string' ? body.message : '请求失败，请稍后重试。',
+    resolveHttpErrorMessage(response.status, body.message),
     response.status,
     typeof body.code === 'string' ? body.code : `HTTP_${response.status}`,
+    body,
   );
+}
+
+function notifyApiError(error: ApiError, silentError: boolean, path: string): void {
+  if (silentError || path.endsWith('/auth/refresh')) return;
+  showAppError(error.message, `${error.status}:${error.message}`);
+}
+
+function handleUnauthorized(): void {
+  setAccessToken(null);
+  invalidationListener?.();
 }
 
 async function refreshSession(): Promise<AuthSessionResponse | null> {
@@ -114,11 +128,16 @@ export async function restoreSession(): Promise<AuthSessionResponse | null> {
   return refreshSession();
 }
 
+export interface ApiRequestOptions extends RequestInit {
+  authenticated?: boolean;
+  silentError?: boolean;
+}
+
 export async function apiFetch(
   path: string,
-  options: RequestInit & { authenticated?: boolean } = {},
+  options: ApiRequestOptions = {},
 ): Promise<Response> {
-  const { authenticated = true, ...requestOptions } = options;
+  const { authenticated = true, silentError = false, ...requestOptions } = options;
   const method = (requestOptions.method ?? 'GET').toUpperCase();
   const sentToken = authenticated ? accessToken : null;
   const headers = new Headers(requestOptions.headers);
@@ -135,37 +154,46 @@ export async function apiFetch(
     credentials: 'include',
   });
 
-  if (response.status === 401 && authenticated && sentToken && !path.endsWith('/auth/refresh')) {
-    let retryToken = accessToken !== sentToken ? accessToken : null;
-    if (!retryToken) retryToken = (await refreshSession())?.accessToken ?? null;
-    requestOptions.signal?.throwIfAborted();
-    if (retryToken) {
-      headers.set('Authorization', `Bearer ${retryToken}`);
-      const retry = await fetch(`${API_BASE_URL}${path}`, {
-        ...requestOptions,
-        method,
-        headers,
-        credentials: 'include',
-      });
-      if (!retry.ok) {
-        if (retry.status === 401) {
-          setAccessToken(null);
-          invalidationListener?.();
+  if (response.status === 401 && authenticated && !path.endsWith('/auth/refresh')) {
+    if (sentToken) {
+      let retryToken = accessToken !== sentToken ? accessToken : null;
+      if (!retryToken) retryToken = (await refreshSession())?.accessToken ?? null;
+      requestOptions.signal?.throwIfAborted();
+      if (retryToken) {
+        headers.set('Authorization', `Bearer ${retryToken}`);
+        const retry = await fetch(`${API_BASE_URL}${path}`, {
+          ...requestOptions,
+          method,
+          headers,
+          credentials: 'include',
+        });
+        if (!retry.ok) {
+          const error = await readError(retry);
+          if (retry.status === 401) {
+            handleUnauthorized();
+          } else {
+            notifyApiError(error, silentError, path);
+          }
+          throw error;
         }
-        throw await readError(retry);
+        return retry;
       }
-      return retry;
     }
-    invalidationListener?.();
+    handleUnauthorized();
+    throw await readError(response);
   }
 
-  if (!response.ok) throw await readError(response);
+  if (!response.ok) {
+    const error = await readError(response);
+    notifyApiError(error, silentError, path);
+    throw error;
+  }
   return response;
 }
 
 export async function apiRequest<T>(
   path: string,
-  options: RequestInit & { authenticated?: boolean } = {},
+  options: ApiRequestOptions = {},
 ): Promise<T> {
   const response = await apiFetch(path, options);
   if (response.status === 204) return undefined as T;
@@ -229,15 +257,16 @@ export function apiUpload<T>(
           if (freshToken) {
             return apiUpload<T>(path, form, idempotencyKey, onProgress, false, signal);
           }
-          invalidationListener?.();
-          throw new ApiError('登录已失效，请重新登录。', 401, 'AUTH_REQUIRED');
+          handleUnauthorized();
+          throw new ApiError('登录已过期，请重新登录。', 401, 'AUTH_REQUIRED');
         };
         void retryWithToken().then(resolve, reject);
         return;
       }
-      if (xhr.status === 401 && !retryAfterRefresh && sentToken) {
-        setAccessToken(null);
-        invalidationListener?.();
+      if (xhr.status === 401) {
+        handleUnauthorized();
+        reject(new ApiError('登录已过期，请重新登录。', 401, 'AUTH_REQUIRED'));
+        return;
       }
       let body: unknown;
       try {
@@ -247,13 +276,13 @@ export function apiUpload<T>(
       }
       if (xhr.status < 200 || xhr.status >= 300) {
         const details = typeof body === 'object' && body !== null ? (body as ApiErrorResponse) : {};
-        reject(
-          new ApiError(
-            typeof details.message === 'string' ? details.message : '上传失败，请稍后重试。',
-            xhr.status,
-            typeof details.code === 'string' ? details.code : `HTTP_${xhr.status}`,
-          ),
+        const error = new ApiError(
+          resolveHttpErrorMessage(xhr.status, details.message),
+          xhr.status,
+          typeof details.code === 'string' ? details.code : `HTTP_${xhr.status}`,
         );
+        notifyApiError(error, false, path);
+        reject(error);
         return;
       }
       resolve(body as T);

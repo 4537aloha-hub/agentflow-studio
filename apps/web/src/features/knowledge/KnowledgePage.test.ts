@@ -8,6 +8,7 @@ import { useWorkspaceStore } from '@/stores/workspaces';
 
 const apiMocks = vi.hoisted(() => ({
   createDataset: vi.fn(),
+  deleteDataset: vi.fn(),
   deleteDocument: vi.fn(),
   downloadDocument: vi.fn(),
   getDataset: vi.fn(),
@@ -24,6 +25,7 @@ const apiMocks = vi.hoisted(() => ({
 
 vi.mock('@/api/datasets', () => ({
   createDataset: apiMocks.createDataset,
+  deleteDataset: apiMocks.deleteDataset,
   deleteDocument: apiMocks.deleteDocument,
   downloadDocument: apiMocks.downloadDocument,
   getDataset: apiMocks.getDataset,
@@ -89,6 +91,7 @@ describe('KnowledgePage file picker and repeated uploads', () => {
     mountedPages = [];
 
     apiMocks.createDataset.mockReset();
+    apiMocks.deleteDataset.mockReset();
     apiMocks.deleteDocument.mockReset();
     apiMocks.downloadDocument.mockReset();
     apiMocks.getDataset.mockReset().mockResolvedValue(dataset);
@@ -325,7 +328,10 @@ describe('KnowledgePage file picker and repeated uploads', () => {
       finishedAt: null,
     });
 
-    await page.get('.knowledge-document__actions').get('button.button--primary').trigger('click');
+    await page
+      .get('.knowledge-document__actions')
+      .get('button.doc-action-pill.is-primary')
+      .trigger('click');
     await flushPromises();
     expect(apiMocks.startDocumentIndex).toHaveBeenCalledWith(
       'workspace-1',
@@ -344,5 +350,35 @@ describe('KnowledgePage file picker and repeated uploads', () => {
       5,
     );
     expect(page.text()).toContain('MockEmbedding 仅验证管线。');
+  });
+
+  it('redirects back to knowledge list when opening a soft-deleted dataset detail (404)', async () => {
+    const { ApiError } = await import('@/api/http');
+    apiMocks.getDataset.mockRejectedValueOnce(
+      new ApiError('知识库不存在或已删除。', 404, 'DATASET_NOT_FOUND'),
+    );
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/knowledge', name: 'knowledge-list', component: { template: '<div />' } },
+        {
+          path: '/knowledge/:datasetId',
+          name: 'knowledge-detail',
+          component: { template: '<div />' },
+        },
+      ],
+    });
+    await router.push('/knowledge/deleted-id');
+    await router.isReady();
+    const page = mount(KnowledgePage, {
+      global: {
+        plugins: [pinia, router],
+        stubs: { ElDialog: true, ElInput: true },
+      },
+    });
+    mountedPages.push(page);
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('knowledge-list');
+    expect(page.text()).toContain('知识库不存在或已删除');
   });
 });

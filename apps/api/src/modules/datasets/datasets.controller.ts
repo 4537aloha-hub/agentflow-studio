@@ -213,4 +213,13 @@ export class DatasetsController {
   ): Promise<void> {
     await this.datasets.delete(workspaceId, datasetId, documentId);
   }
+
+  @Delete('datasets/:datasetId')
+  @WorkspaceRoles('owner', 'editor')
+  deleteDataset(
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Param('datasetId', ParseUUIDPipe) datasetId: string,
+  ) {
+    return this.datasets.deleteDataset(workspaceId, datasetId);
+  }
 }

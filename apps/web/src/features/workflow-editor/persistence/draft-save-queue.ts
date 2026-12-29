@@ -8,11 +8,13 @@ export interface DraftSaveRequest<TSnapshot> {
 
 export interface DraftSaveQueueOptions<TSnapshot, TResult> {
   debounceMs: number;
+  mode?: 'debounce' | 'throttle';
   getRevision(contextId: string): number;
   save(request: DraftSaveRequest<TSnapshot>, expectedRevision: number): Promise<TResult>;
   onSaved(request: DraftSaveRequest<TSnapshot>, result: TResult): void;
   onFailure(error: unknown, request: DraftSaveRequest<TSnapshot>, expectedRevision: number): void;
   onStatus(status: DraftSaveStatus, error?: unknown): void;
+  onNextScheduleChange?: (nextFlushAt: number | null) => void;
 }
 
 function httpStatus(error: unknown): number | null {
@@ -37,8 +39,13 @@ export class DraftSaveQueue<TSnapshot, TResult> {
   private inFlight = false;
   private status: DraftSaveStatus = 'saved';
   private lastRequest: DraftSaveRequest<TSnapshot> | null = null;
+  private intervalMs: number;
+  private readonly mode: 'debounce' | 'throttle';
 
-  constructor(private readonly options: DraftSaveQueueOptions<TSnapshot, TResult>) {}
+  constructor(private readonly options: DraftSaveQueueOptions<TSnapshot, TResult>) {
+    this.intervalMs = options.debounceMs;
+    this.mode = options.mode ?? 'debounce';
+  }
 
   setContext(contextId: string | null): void {
     this.generation += 1;
@@ -55,14 +62,29 @@ export class DraftSaveQueue<TSnapshot, TResult> {
     this.pending = { ...request, snapshot: structuredClone(request.snapshot) };
     if (this.status === 'conflict' || this.status === 'forbidden' || this.status === 'error')
       return;
-    this.clearTimer();
     this.status = 'waiting';
     this.options.onStatus('waiting');
     if (this.inFlight) return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.flush();
-    }, this.options.debounceMs);
+    if (this.intervalMs <= 0) {
+      this.clearTimer();
+      return;
+    }
+    if (this.mode === 'throttle' && this.timer !== null) return;
+    this.startTimer();
+  }
+
+  setIntervalMs(ms: number): void {
+    this.intervalMs = Math.max(0, ms);
+    this.clearTimer();
+    if (
+      this.intervalMs > 0 &&
+      this.contextId &&
+      this.pending &&
+      !this.inFlight &&
+      this.status === 'waiting'
+    ) {
+      this.startTimer();
+    }
   }
 
   cancelPending(): boolean {
@@ -156,9 +178,21 @@ export class DraftSaveQueue<TSnapshot, TResult> {
     this.setContext(null);
   }
 
+  private startTimer(): void {
+    this.clearTimer();
+    if (this.intervalMs <= 0) return;
+    this.options.onNextScheduleChange?.(Date.now() + this.intervalMs);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.options.onNextScheduleChange?.(null);
+      void this.flush();
+    }, this.intervalMs);
+  }
+
   private clearTimer(): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
+    this.options.onNextScheduleChange?.(null);
   }
 
   private hold(request: DraftSaveRequest<TSnapshot>, status: 'conflict' | 'forbidden'): void {

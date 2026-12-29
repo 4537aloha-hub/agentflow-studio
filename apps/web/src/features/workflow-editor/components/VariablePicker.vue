@@ -6,89 +6,175 @@ const props = defineProps<{
   candidates: readonly VariableCandidate[];
   disabled?: boolean;
 }>();
+
 const emit = defineEmits<{ select: [reference: string] }>();
 
-const search = ref('');
-const details = ref<HTMLDetailsElement | null>(null);
+const expanded = ref(false);
+const query = ref('');
 
-const groups = computed(() => {
-  const query = search.value.trim().toLocaleLowerCase();
-  const grouped = new Map<string, { id: string; name: string; values: VariableCandidate[] }>();
-  for (const candidate of props.candidates) {
-    const searchable =
-      `${candidate.sourceNodeName} ${candidate.sourceNodeId} ${candidate.pathLabel} ${candidate.valueType.kind}`.toLocaleLowerCase();
-    if (query && !searchable.includes(query)) continue;
-    const group = grouped.get(candidate.sourceNodeId) ?? {
-      id: candidate.sourceNodeId,
-      name: candidate.sourceNodeName,
-      values: [],
-    };
-    group.values.push(candidate);
-    grouped.set(candidate.sourceNodeId, group);
-  }
-  return [...grouped.values()];
+const availableCandidates = computed(() =>
+  props.candidates.filter((c) => c.status === 'available' && Boolean(c.formatted)),
+);
+
+const filteredCandidates = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  if (!q) return availableCandidates.value;
+  return availableCandidates.value.filter(
+    (c) =>
+      c.sourceNodeName.toLowerCase().includes(q) ||
+      c.pathLabel.toLowerCase().includes(q) ||
+      (c.formatted ?? '').toLowerCase().includes(q),
+  );
 });
+
+const visibleCandidates = computed(() => {
+  if (expanded.value || query.value.trim().length > 0) return filteredCandidates.value;
+  return filteredCandidates.value.slice(0, 6);
+});
+
+const hiddenCount = computed(() =>
+  Math.max(0, filteredCandidates.value.length - visibleCandidates.value.length),
+);
+
+function shortPathLabel(pathLabel: string): string {
+  return pathLabel.replace(/^output\./, '');
+}
 
 function select(candidate: VariableCandidate) {
   if (props.disabled || candidate.status !== 'available' || !candidate.formatted) return;
   emit('select', candidate.formatted);
-  if (details.value) details.value.open = false;
 }
 </script>
 
 <template>
-  <details ref="details" class="editor-variable-picker">
-    <summary
-      :aria-disabled="disabled ? 'true' : 'false'"
-      @click="disabled && $event.preventDefault()"
-    >
-      插入变量
-    </summary>
-    <div class="editor-variable-picker__panel">
-      <label class="editor-field">
-        <span>搜索变量或节点</span>
-        <input
-          v-model="search"
-          class="editor-input"
-          type="search"
-          placeholder="字段名、节点名或类型"
-        />
-      </label>
-      <p v-if="groups.length === 0" class="editor-variable__message">
-        当前工作流没有可搜索的输出声明。请检查上游节点的静态输出契约。
-      </p>
-      <section
-        v-for="group in groups"
-        :key="group.id"
-        class="editor-variable-picker__group"
-        :aria-label="`${group.name} 的变量`"
+  <div v-if="availableCandidates.length" class="var-picker" role="group" aria-label="可用上游变量">
+    <input
+      v-if="availableCandidates.length > 6"
+      v-model="query"
+      type="search"
+      class="var-picker__search"
+      placeholder="筛选上游变量…"
+      aria-label="筛选上游变量"
+    />
+    <div class="macaron-var-row">
+      <button
+        v-for="candidate in visibleCandidates"
+        :key="candidate.formatted ?? candidate.pathLabel"
+        type="button"
+        class="macaron-var-pill"
+        :disabled="disabled"
+        :title="`点击插入 ${candidate.formatted}（${candidate.valueType.kind}）`"
+        @click="select(candidate)"
       >
-        <h4>
-          {{ group.name }} <code>{{ group.id }}</code>
-        </h4>
-        <ul>
-          <li v-for="candidate in group.values" :key="`${candidate.pathLabel}-${candidate.status}`">
-            <button
-              class="editor-variable-picker__option"
-              type="button"
-              :disabled="disabled || candidate.status !== 'available' || !candidate.formatted"
-              :title="candidate.reason"
-              @click="select(candidate)"
-            >
-              <span>
-                <code>{{ candidate.pathLabel }}</code>
-                <small
-                  >{{ candidate.valueType.kind
-                  }}{{ candidate.valueType.optional ? ' · 可选' : '' }}</small
-                >
-              </span>
-              <span v-if="candidate.status !== 'available'" class="editor-variable-picker__reason">
-                {{ candidate.reason }}
-              </span>
-            </button>
-          </li>
-        </ul>
-      </section>
+        <span class="macaron-var-pill__node">{{ candidate.sourceNodeName }}</span>
+        <span class="macaron-var-pill__sep">/</span>
+        <span class="macaron-var-pill__field">{{ shortPathLabel(candidate.pathLabel) }}</span>
+      </button>
+      <button
+        v-if="hiddenCount > 0"
+        type="button"
+        class="macaron-var-pill macaron-var-pill--more"
+        @click="expanded = true"
+      >
+        展开其余 {{ hiddenCount }} 项
+      </button>
+      <button
+        v-else-if="expanded && availableCandidates.length > 6 && !query.trim()"
+        type="button"
+        class="macaron-var-pill macaron-var-pill--more"
+        @click="expanded = false"
+      >
+        收起
+      </button>
     </div>
-  </details>
+  </div>
 </template>
+
+<style scoped lang="scss">
+.var-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.var-picker__search {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  color: #18181b;
+  font-size: 11.5px;
+  outline: none;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+
+  &:focus {
+    border-color: #18181b;
+    box-shadow: 0 0 0 1px #18181b;
+  }
+
+  &::placeholder {
+    color: #a1a1aa;
+  }
+}
+
+.macaron-var-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.macaron-var-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 10px;
+  border: 0;
+  clip-path: var(--clip-torn-btn);
+  background: #eaeef7;
+  color: #36477a;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease;
+
+  &:hover:not(:disabled) {
+    background: #dce4f4;
+    transform: translateY(-1px) rotate(-0.4deg);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &__node {
+    color: #71717a;
+    font-weight: 500;
+  }
+
+  &__sep {
+    color: #a1a1aa;
+  }
+
+  &__field {
+    color: #18181b;
+    font-weight: 600;
+    font-family: var(--af-font-mono);
+    font-size: 11px;
+  }
+
+  &--more {
+    background: transparent;
+    border-style: dashed;
+    color: #71717a;
+  }
+}
+</style>

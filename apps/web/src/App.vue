@@ -2,6 +2,7 @@
 import { onErrorCaptured, ref, watch } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import AppLayout from '@/layouts/AppLayout.vue';
+import TactileConfirmModal from '@/components/ui/TactileConfirmModal.vue';
 
 const route = useRoute();
 const fatalError = ref<string | null>(null);
@@ -32,12 +33,17 @@ function reloadPage() {
       <button class="button button--primary" type="button" @click="reloadPage">重新加载</button>
     </div>
   </main>
-  <RouterView v-else-if="route.meta.public || route.meta.standalone" />
-  <main v-else-if="!route.name" class="route-initializing" aria-live="polite" aria-busy="true">
-    正在恢复登录状态…
-  </main>
+  <RouterView
+    v-else-if="route.meta.public || route.meta.standalone"
+    v-slot="{ Component, route: currentRoute }"
+  >
+    <Transition name="public-fade" mode="out-in">
+      <component :is="Component" :key="currentRoute.path" />
+    </Transition>
+  </RouterView>
   <RouterView v-else-if="route.meta.fullscreen" />
   <AppLayout v-else />
+  <TactileConfirmModal />
 </template>
 
 <style scoped>
@@ -68,5 +74,34 @@ function reloadPage() {
   margin: 0;
   color: var(--af-color-text-muted);
   font-size: 13px;
+}
+
+.public-fade-enter-active,
+.public-fade-leave-active {
+  transition:
+    opacity 160ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.public-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.public-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-fade-enter-active,
+  .public-fade-leave-active {
+    transition: none;
+  }
+
+  .public-fade-enter-from,
+  .public-fade-leave-to {
+    transform: none;
+  }
 }
 </style>

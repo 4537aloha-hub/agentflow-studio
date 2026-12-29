@@ -4,6 +4,7 @@ import {
   ArrayUnique,
   IsArray,
   IsInt,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -16,6 +17,16 @@ import {
 export class DatasetListQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100_000) page = 1;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize = 20;
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['all', 'ready', 'empty'])
+  status?: 'all' | 'ready' | 'empty';
 }
 
 export class DocumentListQueryDto {

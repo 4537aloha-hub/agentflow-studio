@@ -1,16 +1,109 @@
 .el-tag {
-  border-radius: var(--af-radius-sm);
-  font-weight: var(--af-font-weight-medium);
+  border-radius: var(--af-radius-pill);
+  font-weight: var(--af-font-weight-semibold);
 }
 
 .el-button {
   min-height: 36px;
   border-radius: var(--af-radius-sm);
-  font-weight: var(--af-font-weight-medium);
+  font-weight: var(--af-font-weight-semibold);
+  transition:
+    transform 180ms var(--af-ease-spring),
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.el-dialog {
+  border: 1px solid var(--af-color-border);
+  border-radius: var(--af-radius-xl) !important;
+  box-shadow: var(--af-shadow-menu) !important;
+  overflow: hidden;
+}
+
+.el-dialog__header {
+  padding: 20px 24px 12px !important;
+}
+
+.el-dialog__title {
+  color: var(--af-color-text);
+  font-weight: var(--af-font-weight-bold);
+}
+
+.el-dialog__body {
+  padding: 12px 24px 20px !important;
+}
+
+.el-dialog__footer {
+  padding: 12px 24px 20px !important;
+}
+
+.el-input__wrapper,
+.el-textarea__inner {
+  border-radius: var(--af-radius-sm) !important;
+  box-shadow: 0 0 0 1px var(--af-color-border-strong) inset !important;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow:
+    0 0 0 1px var(--af-color-primary) inset,
+    0 0 0 3px rgba(59, 130, 246, 0.14) !important;
 }
 
 .el-button:focus-visible,
 .el-tag:focus-visible {
-  outline: 3px solid rgb(70 95 158 / 32%);
+  outline: 3px solid rgba(59, 130, 246, 0.3);
   outline-offset: 2px;
+}
+
+.el-message.af-message {
+  min-width: 240px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(24, 24, 27, 0.96);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  gap: 10px;
+  --el-message-border-color: rgba(255, 255, 255, 0.1);
+  --el-message-bg-color: rgba(24, 24, 27, 0.96);
+  --el-message-text-color: #f4f4f5;
+  --el-message-padding: 11px 16px;
+}
+
+.el-message.af-message .el-message__content {
+  color: #f4f4f5;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+}
+
+.el-message.af-message .el-message__icon {
+  margin-right: 0;
+  font-size: 15px;
+}
+
+.el-message.af-message.el-message--error .el-message__icon,
+.el-message.af-message.af-message--error .el-message__icon {
+  color: #f87171;
+}
+
+.el-message.af-message.el-message--success .el-message__icon,
+.el-message.af-message.af-message--success .el-message__icon {
+  color: #4ade80;
+}
+
+.el-message.af-message.el-message--warning .el-message__icon,
+.el-message.af-message.af-message--warning .el-message__icon {
+  color: #fbbf24;
+}
+
+.el-message.af-message.el-message--info .el-message__icon,
+.el-message.af-message.af-message--info .el-message__icon {
+  color: #a1a1aa;
 }

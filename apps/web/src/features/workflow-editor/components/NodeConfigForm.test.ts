@@ -78,9 +78,10 @@ describe('NodeConfigForm', () => {
       props: { node: firstNode, canEdit: true, modelProfileOptions: ['profile-local'] },
     });
 
-    expect(
-      wrapper.get('#node-config-llm-1-modelProfileId-options option').attributes('value'),
-    ).toBe('profile-local');
+    await wrapper.get('#node-config-llm-1-modelProfileId').trigger('click');
+    expect(wrapper.findAll('[role="option"]').some((o) => o.text().includes('profile-local'))).toBe(
+      true,
+    );
     await wrapper.get('#node-config-llm-1-prompt').setValue('unsaved but valid prompt');
     await wrapper.setProps({ node: secondNode });
     await wrapper.setProps({ node: firstNode });
@@ -130,10 +131,10 @@ describe('NodeConfigForm', () => {
       .get('#node-config-agent-config-instructions')
       .setValue('Use only registered tools.');
     const calculator = wrapper
-      .findAll('input[type="checkbox"]')
-      .find((input) => input.element.parentElement?.textContent?.includes('Calculator'));
+      .findAll('.editor-tool-card')
+      .find((card) => card.text().includes('Calculator'));
     expect(calculator).toBeDefined();
-    await calculator!.setValue(true);
+    await calculator!.trigger('click');
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('applyConfig')?.[0]?.[1]).toMatchObject({
       toolIds: ['calculator'],
@@ -194,17 +195,16 @@ describe('NodeConfigForm', () => {
     const element = textarea.element as HTMLTextAreaElement;
     element.setSelectionRange(6, 6);
     await textarea.trigger('select');
-    await wrapper.get('summary').trigger('click');
     const option = wrapper
-      .findAll('.editor-variable-picker__option')
-      .find((button) => button.text().includes('output.message'));
+      .findAll('.macaron-var-pill')
+      .find((button) => button.text().includes('message'));
     expect(option).toBeDefined();
     await option!.trigger('click');
 
     expect(
       (wrapper.get('#node-config-template-template').element as HTMLTextAreaElement).value,
     ).toBe('Hello {{start.output.message}}world');
-    expect(wrapper.text()).not.toContain('引用的节点已删除');
+    expect(wrapper.text()).not.toContain('引用的上游节点已不存在');
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('applyConfig')?.[0]?.[1]).toMatchObject({
@@ -246,14 +246,14 @@ describe('NodeConfigForm', () => {
       props: { node, canEdit: true, variableAnalysis: createVariableAnalysis(workflow) },
     });
 
-    expect(wrapper.text()).not.toContain('引用的节点已删除');
+    expect(wrapper.text()).not.toContain('引用的上游节点已不存在');
     workflow.nodes = workflow.nodes.filter((item) => item.id !== 'start');
     workflow.edges = [];
     return wrapper.setProps({ variableAnalysis: createVariableAnalysis(workflow) }).then(() => {
       expect(
         (wrapper.get('#node-config-template-template').element as HTMLTextAreaElement).value,
       ).toBe('Still visible {{start.output.message}}');
-      expect(wrapper.text()).toContain('引用的节点已删除或不存在。');
+      expect(wrapper.text()).toContain('未找到 message 字段');
       expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
     });
   });
@@ -305,16 +305,15 @@ describe('NodeConfigForm', () => {
     const wrapper = mount(NodeConfigForm, {
       props: { node, canEdit: true, variableAnalysis: createVariableAnalysis(workflow) },
     });
-    await wrapper.get('summary').trigger('click');
     const option = wrapper
-      .findAll('.editor-variable-picker__option')
-      .find((button) => button.text().includes('output.text'));
+      .findAll('.macaron-var-pill')
+      .find((button) => button.text().includes('text'));
     expect(option).toBeDefined();
     await option!.trigger('click');
     expect((wrapper.get('#node-config-llm-prompt').element as HTMLTextAreaElement).value).toBe(
       'Context: {{template.output.text}}',
     );
-    expect(wrapper.text()).toContain('有效引用');
+    expect(wrapper.find('.editor-variable-fix-banner').exists()).toBe(false);
     await wrapper.get('form').trigger('submit');
     expect(wrapper.emitted('applyConfig')?.[0]?.[1]).toMatchObject({
       prompt: 'Context: {{template.output.text}}',
@@ -362,23 +361,16 @@ describe('NodeConfigForm', () => {
       props: { node: templateNode, canEdit: true, variableAnalysis: analysis },
     });
 
-    await wrapper.get('.editor-variable-picker summary').trigger('click');
     let templateOutput = wrapper
-      .findAll('.editor-variable-picker__group')
-      .find((group) => group.attributes('aria-label') === 'Template 的变量')
-      ?.findAll('.editor-variable-picker__option')
-      .find((option) => option.text().includes('output.text'));
-    expect(templateOutput?.text()).toContain('output.text');
-    expect(templateOutput?.attributes('disabled')).toBeDefined();
+      .findAll('.macaron-var-pill')
+      .find((option) => option.text().includes('Template · text'));
+    expect(templateOutput).toBeUndefined();
 
     await wrapper.setProps({ node: llmNode });
-    await wrapper.get('.editor-variable-picker summary').trigger('click');
     templateOutput = wrapper
-      .findAll('.editor-variable-picker__group')
-      .find((group) => group.attributes('aria-label') === 'Template 的变量')
-      ?.findAll('.editor-variable-picker__option')
-      .find((option) => option.text().includes('output.text'));
-    expect(templateOutput?.text()).toContain('output.text');
+      .findAll('.macaron-var-pill')
+      .find((option) => option.text().includes('Template · text'));
+    expect(templateOutput?.text()).toContain('Template · text');
     expect(templateOutput?.attributes('disabled')).toBeUndefined();
     expect(wrapper.find('#node-config-llm-prompt').exists()).toBe(true);
     wrapper.unmount();
@@ -422,23 +414,22 @@ describe('NodeConfigForm', () => {
     const queryGroup = wrapper
       .findAll('.editor-config-form__field-group')
       .find((group) => group.text().includes('Query 参数'))!;
-    await queryGroup.get('button').trigger('click');
+    await queryGroup.get('.editor-kv-add-btn').trigger('click');
     await wrapper.get('[aria-label="Query 参数第 1 项的键"]').setValue('q');
     const queryValue = wrapper.get('#node-config-http-queryParams-0-value');
     await queryValue.trigger('focus');
     await wrapper.get('.editor-config-form__field-group').trigger('click');
-    const queryPicker = queryGroup.get('.editor-variable-picker');
-    await queryPicker.get('summary').trigger('click');
+    const queryPicker = queryGroup.get('.macaron-var-row');
     const variable = queryPicker
-      .findAll('.editor-variable-picker__option')
-      .find((option) => option.text().includes('output.message'));
+      .findAll('.macaron-var-pill')
+      .find((option) => option.text().includes('message'));
     expect(variable).toBeDefined();
     await variable!.trigger('click');
 
     const headersGroup = wrapper
       .findAll('.editor-config-form__field-group')
       .find((group) => group.text().includes('请求 Headers'))!;
-    await headersGroup.get('button').trigger('click');
+    await headersGroup.get('.editor-kv-add-btn').trigger('click');
     await wrapper.get('[aria-label="请求 Headers第 1 项的键"]').setValue('x-request-purpose');
     await wrapper.get('#node-config-http-headers-0-value').setValue('workflow');
     await wrapper.get('form').trigger('submit');

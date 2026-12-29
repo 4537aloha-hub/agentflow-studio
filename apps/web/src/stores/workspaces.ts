@@ -67,6 +67,24 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     return workspace;
   }
 
+  function updateLocal(updated: Partial<WorkspaceSummary> & { id: string }): void {
+    workspaces.value = workspaces.value.map((entry) =>
+      entry.id === updated.id ? { ...entry, ...updated } : entry,
+    );
+  }
+
+  function removeLocal(workspaceId: string): WorkspaceSummary | null {
+    const remaining = workspaces.value.filter((entry) => entry.id !== workspaceId);
+    workspaces.value = remaining;
+    if (currentWorkspaceId.value === workspaceId) {
+      const next = remaining[0] ?? null;
+      currentWorkspaceId.value = next?.id ?? null;
+      if (next) tabSelection(next.id);
+      return next;
+    }
+    return currentWorkspace.value;
+  }
+
   function reset(): void {
     ++version;
     accountId = undefined;
@@ -87,6 +105,8 @@ export const useWorkspaceStore = defineStore('workspaces', () => {
     load,
     select,
     create,
+    updateLocal,
+    removeLocal,
     reset,
   };
 });

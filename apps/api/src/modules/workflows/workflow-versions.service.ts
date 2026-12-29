@@ -142,7 +142,7 @@ export class WorkflowVersionsService {
     ];
     if (datasetIds.length) {
       const datasets = await tx.dataset.findMany({
-        where: { id: { in: datasetIds } },
+        where: { id: { in: datasetIds }, deletedAt: null },
         select: { id: true, workspaceId: true },
       });
       if (datasets.some((dataset) => dataset.workspaceId !== workspaceId)) {
@@ -163,7 +163,7 @@ export class WorkflowVersionsService {
 
   private async assertWorkflow(workspaceId: string, workflowId: string) {
     const workflow = await this.database.client.workflow.findFirst({
-      where: { id: workflowId, workspaceId },
+      where: { id: workflowId, workspaceId, deletedAt: null },
       select: {
         id: true,
         name: true,
@@ -176,7 +176,10 @@ export class WorkflowVersionsService {
       },
     });
     if (!workflow) {
-      throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '未找到该工作流。' });
+      throw new NotFoundException({
+        code: 'WORKFLOW_NOT_FOUND',
+        message: '工作流不存在或已删除。',
+      });
     }
     return workflow;
   }
@@ -219,18 +222,24 @@ export class WorkflowVersionsService {
     return this.database.client.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "Workflow"
-        WHERE "id" = ${workflowId}::uuid AND "workspaceId" = ${workspaceId}::uuid
+        WHERE "id" = ${workflowId}::uuid AND "workspaceId" = ${workspaceId}::uuid AND "deletedAt" IS NULL
         FOR UPDATE
       `;
       if (!locked.length) {
-        throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '未找到该工作流。' });
+        throw new NotFoundException({
+          code: 'WORKFLOW_NOT_FOUND',
+          message: '工作流不存在或已删除。',
+        });
       }
       const workflow = await tx.workflow.findFirst({
-        where: { id: workflowId, workspaceId },
+        where: { id: workflowId, workspaceId, deletedAt: null },
         include: { application: { select: { archivedAt: true } } },
       });
       if (!workflow) {
-        throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '未找到该工作流。' });
+        throw new NotFoundException({
+          code: 'WORKFLOW_NOT_FOUND',
+          message: '工作流不存在或已删除。',
+        });
       }
       if (workflow.status === 'archived' || workflow.application.archivedAt) {
         throw new ConflictException({
@@ -272,8 +281,8 @@ export class WorkflowVersionsService {
           _count: { select: { runs: true } },
         },
       });
-      await tx.workflow.update({
-        where: { id: workflowId },
+      await tx.workflow.updateMany({
+        where: { id: workflowId, workspaceId, deletedAt: null },
         data: { status: 'published' },
       });
       return {
@@ -285,7 +294,7 @@ export class WorkflowVersionsService {
 
   async list(workspaceId: string, workflowId: string, query: WorkflowVersionListQueryDto) {
     await this.assertWorkflow(workspaceId, workflowId);
-    const where = { workflowId, workflow: { workspaceId } };
+    const where = { workflowId, workflow: { workspaceId, deletedAt: null } };
     const [items, total] = await this.database.client.$transaction([
       this.database.client.workflowVersion.findMany({
         where,
@@ -310,7 +319,7 @@ export class WorkflowVersionsService {
   async get(workspaceId: string, workflowId: string, versionId: string) {
     await this.assertWorkflow(workspaceId, workflowId);
     const version = await this.database.client.workflowVersion.findFirst({
-      where: { id: versionId, workflowId, workflow: { workspaceId } },
+      where: { id: versionId, workflowId, workflow: { workspaceId, deletedAt: null } },
       include: {
         createdBy: { select: { id: true, displayName: true, email: true } },
         _count: { select: { runs: true } },
@@ -339,7 +348,7 @@ export class WorkflowVersionsService {
   async diff(workspaceId: string, workflowId: string, query: WorkflowVersionDiffQueryDto) {
     const workflow = await this.assertWorkflow(workspaceId, workflowId);
     const fromVersion = await this.database.client.workflowVersion.findFirst({
-      where: { id: query.from, workflowId, workflow: { workspaceId } },
+      where: { id: query.from, workflowId, workflow: { workspaceId, deletedAt: null } },
       select: {
         id: true,
         versionNumber: true,
@@ -378,7 +387,7 @@ export class WorkflowVersionsService {
         });
       }
       const toVersion = await this.database.client.workflowVersion.findFirst({
-        where: { id: query.to, workflowId, workflow: { workspaceId } },
+        where: { id: query.to, workflowId, workflow: { workspaceId, deletedAt: null } },
         select: {
           id: true,
           versionNumber: true,
@@ -438,18 +447,24 @@ export class WorkflowVersionsService {
     return this.database.client.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "Workflow"
-        WHERE "id" = ${workflowId}::uuid AND "workspaceId" = ${workspaceId}::uuid
+        WHERE "id" = ${workflowId}::uuid AND "workspaceId" = ${workspaceId}::uuid AND "deletedAt" IS NULL
         FOR UPDATE
       `;
       if (!locked.length) {
-        throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '未找到该工作流。' });
+        throw new NotFoundException({
+          code: 'WORKFLOW_NOT_FOUND',
+          message: '工作流不存在或已删除。',
+        });
       }
       const workflow = await tx.workflow.findFirst({
-        where: { id: workflowId, workspaceId },
+        where: { id: workflowId, workspaceId, deletedAt: null },
         include: { application: { select: { archivedAt: true } } },
       });
       if (!workflow) {
-        throw new NotFoundException({ code: 'WORKFLOW_NOT_FOUND', message: '未找到该工作流。' });
+        throw new NotFoundException({
+          code: 'WORKFLOW_NOT_FOUND',
+          message: '工作流不存在或已删除。',
+        });
       }
       if (workflow.status === 'archived' || workflow.application.archivedAt) {
         throw new ConflictException({
@@ -465,7 +480,7 @@ export class WorkflowVersionsService {
         });
       }
       const target = await tx.workflowVersion.findFirst({
-        where: { id: versionId, workflowId, workflow: { workspaceId } },
+        where: { id: versionId, workflowId, workflow: { workspaceId, deletedAt: null } },
       });
       if (!target) {
         throw new NotFoundException({ code: 'VERSION_NOT_FOUND', message: '未找到目标发布版本。' });
@@ -513,7 +528,7 @@ export class WorkflowVersionsService {
       }
 
       const updatedWorkflow = await tx.workflow.update({
-        where: { id: workflowId },
+        where: { id: workflowId, deletedAt: null },
         data: {
           draftRevision: { increment: 1 },
           draftUpdatedById: userId,

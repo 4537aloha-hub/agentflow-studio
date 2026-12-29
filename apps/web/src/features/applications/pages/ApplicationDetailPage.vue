@@ -13,11 +13,13 @@ import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/feedback/EmptyState.vue';
 import ErrorState from '@/components/feedback/ErrorState.vue';
 import LoadingState from '@/components/feedback/LoadingState.vue';
+import { useConfirm } from '@/composables/useConfirm';
 import { useWorkspaceStore } from '@/stores/workspaces';
 
 const route = useRoute();
 const router = useRouter();
 const workspace = useWorkspaceStore();
+const { confirm } = useConfirm();
 const applicationId = computed(() => String(route.params.applicationId ?? ''));
 const application = ref<ApplicationRecord | null>(null);
 const workflows = ref<WorkflowRecord[]>([]);
@@ -88,12 +90,15 @@ async function save() {
 }
 async function archive() {
   const workspaceId = workspace.currentWorkspaceId;
-  if (
-    !workspaceId ||
-    !canArchive.value ||
-    !window.confirm('归档后该应用将从默认列表中隐藏。请先归档应用下所有工作流。继续吗？')
-  )
-    return;
+  if (!workspaceId || !canArchive.value) return;
+  const ok = await confirm({
+    title: '归档 AI 应用',
+    message: '归档后该应用将从默认列表中隐藏。请先归档应用下所有工作流。确定继续吗？',
+    type: 'danger',
+    confirmText: '确认归档',
+    cancelText: '取消',
+  });
+  if (!ok) return;
   try {
     await archiveApplication(workspaceId, applicationId.value);
     await router.push({ name: 'applications' });

@@ -20,6 +20,14 @@ export interface AgentTraceStep {
   finishedAt: string | null;
 }
 
+export interface AgentTraceLlmCall {
+  provider?: string | null;
+  model?: string | null;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  totalTokens?: number | null;
+}
+
 export interface AgentTraceNodeRun {
   id: string;
   runId: string;
@@ -27,6 +35,14 @@ export interface AgentTraceNodeRun {
   attempt: number;
   nodeType: string | null;
   status: string;
+  durationMs?: number | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  input?: unknown;
+  output?: unknown;
+  errorCode?: string | null;
+  safeErrorMessage?: string | null;
+  llmCall?: AgentTraceLlmCall | null;
   agentSteps: AgentTraceStep[];
 }
 

@@ -7,38 +7,37 @@ import { createCanvasNode } from '../canvas/adapters/workflow-canvas';
 import NodeInspector from './NodeInspector.vue';
 
 describe('NodeInspector', () => {
-  it('shows registered node description and named True/False port IDs', () => {
+  it('shows semantic node header without raw technical metadata', () => {
     const node = createCanvasNode(CONDITION_NODE_TYPE, { x: 100, y: 80 }, 'condition-1');
     const wrapper = mount(NodeInspector, {
       props: { node, selectedCount: 1, edges: [], canEdit: true },
     });
 
-    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('Condition');
-    expect(wrapper.text()).toContain('core.condition');
-    expect(wrapper.text()).toContain('根据条件产生 True 或 False 两条出口。');
-    expect(wrapper.text()).toContain('True');
-    expect(wrapper.text()).toContain('true');
-    expect(wrapper.text()).toContain('False');
-    expect(wrapper.text()).toContain('false');
-    expect(wrapper.get('input').attributes('disabled')).toBeUndefined();
+    expect(
+      (wrapper.get('.node-inspector-card__name-input').element as HTMLInputElement).value,
+    ).toBe('Condition');
+    expect(wrapper.text()).toContain('条件分支');
+    expect(wrapper.text()).not.toContain('core.condition');
+    expect(wrapper.text()).not.toContain('定义版本');
+    expect(wrapper.text()).not.toContain('输入端口');
+    expect(wrapper.get('.node-inspector-card__name-input').attributes('disabled')).toBeUndefined();
     wrapper.unmount();
   });
 
-  it('shows that End has no output port and keeps the name field read-only for viewers', () => {
+  it('keeps the name field read-only and save button disabled for viewers', () => {
     const node = createCanvasNode(END_NODE_TYPE, { x: 0, y: 0 }, 'end-1');
     const wrapper = mount(NodeInspector, {
       props: { node, selectedCount: 1, edges: [], canEdit: false },
     });
 
-    expect(wrapper.text()).toContain('输入端口');
-    expect(wrapper.text()).toContain('输出端口');
-    expect(wrapper.text()).toContain('无');
-    expect(wrapper.get('input').attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain('结束节点');
+    expect(wrapper.get('.node-inspector-card__name-input').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('.inspector-save-btn').attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain('当前角色为只读');
     wrapper.unmount();
   });
 
-  it('shows the WorkflowDefinition input contract on Start and emits updates from the editor', async () => {
+  it('shows the WorkflowDefinition input contract on Start and saves via unified footer button', async () => {
     const node = createCanvasNode(START_NODE_TYPE, { x: 0, y: 0 }, 'start-1');
     const wrapper = mount(NodeInspector, {
       props: {
@@ -53,13 +52,10 @@ describe('NodeInspector', () => {
     expect(inputsEditor.exists()).toBe(true);
     await inputsEditor
       .findAll('button')
-      .find((button) => button.text() === '添加输入')!
+      .find((button) => button.text().includes('添加输入变量'))!
       .trigger('click');
-    await inputsEditor.get('.editor-start-inputs__row .editor-field input').setValue('message');
-    await inputsEditor
-      .findAll('button')
-      .find((button) => button.text() === '应用输入契约')!
-      .trigger('click');
+    await inputsEditor.get('.start-input-card__name').setValue('message');
+    await wrapper.get('.inspector-save-btn').trigger('click');
     expect(wrapper.emitted('updateWorkflowInputs')?.[0]?.[0]).toMatchObject({
       type: 'object',
       properties: { message: { type: 'string' } },

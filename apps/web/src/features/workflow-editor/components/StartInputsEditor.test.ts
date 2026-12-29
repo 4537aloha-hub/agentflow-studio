@@ -15,9 +15,9 @@ describe('StartInputsEditor', () => {
     const wrapper = mount(StartInputsEditor, {
       props: { workflowInputs: emptyObject, canEdit: true },
     });
-    await wrapper.get('button').trigger('click');
-    await wrapper.get('.editor-start-inputs__row .editor-field input').setValue('message');
-    await wrapper.get('.editor-start-inputs__row input[type="checkbox"]').setValue(true);
+    await wrapper.get('.start-inputs-add-btn').trigger('click');
+    await wrapper.get('.start-input-card__name').setValue('message');
+    await wrapper.get('.start-input-card button[role="switch"]').trigger('click');
     expect(wrapper.emitted('updateWorkflowInputs')).toBeUndefined();
     await wrapper
       .findAll('button')
@@ -34,9 +34,14 @@ describe('StartInputsEditor', () => {
     const wrapper = mount(StartInputsEditor, {
       props: { workflowInputs: emptyObject, canEdit: true },
     });
-    await wrapper.get('button').trigger('click');
-    await wrapper.get('.editor-start-inputs__row .editor-field input').setValue('profile');
-    await wrapper.get('.editor-start-inputs__row select').setValue('object');
+    await wrapper.get('.start-inputs-add-btn').trigger('click');
+    await wrapper.get('.start-input-card__name').setValue('profile');
+    await wrapper.get('.start-input-card [role="combobox"]').trigger('click');
+    const objectOption = wrapper
+      .findAll('[role="option"]')
+      .find((option) => option.text().trim() === 'object');
+    expect(objectOption).toBeDefined();
+    await objectOption!.trigger('click');
     const nested = {
       type: 'object',
       properties: { name: { type: 'string' }, age: { type: 'number' } },
@@ -57,8 +62,8 @@ describe('StartInputsEditor', () => {
     const wrapper = mount(StartInputsEditor, {
       props: { workflowInputs: emptyObject, canEdit: true },
     });
-    await wrapper.get('button').trigger('click');
-    await wrapper.get('.editor-start-inputs__row .editor-field input').setValue('__proto__');
+    await wrapper.get('.start-inputs-add-btn').trigger('click');
+    await wrapper.get('.start-input-card__name').setValue('__proto__');
     expect(wrapper.text()).toContain('不允许使用');
     expect(
       wrapper
