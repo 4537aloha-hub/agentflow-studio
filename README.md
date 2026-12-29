@@ -19,7 +19,7 @@
 
 ![AgentFlow Studio Landing](docs/images/landing.png)
 
-## ✨ 核心特性
+## 核心特性
 
 - **可视化 DAG 工作流编排**：基于 `@xyflow/vue` 的交互式编排画布，内置 `Start`、`End`、`LLM`、`Agent`、`Condition`、`HTTP Request`、`Template`、`Knowledge Retrieval` 等核心积木节点；支持变量引用静态类型校验、图拓扑校验、撤销/重做、本地草稿恢复与多版本管理。
 - **不可变快照与可恢复执行引擎**：运行前由 API 生成不可变工作流快照，经 Redis + BullMQ 投递至独立 Node Worker 执行；执行事件持久化至 PostgreSQL，浏览器通过授权 SSE 订阅实时进度，断线后可按 `seq` 游标无损续读。
@@ -29,7 +29,7 @@
 
 ---
 
-## 🖼️ 运行截图
+## 运行截图
 
 ### 可视化工作流编辑器
 
@@ -51,18 +51,32 @@
 
 ---
 
-## 🏗️ 系统架构
+## 系统架构
 
 采用 **pnpm workspace 模块化单仓库**，运行时由 **Web 前端**、**NestJS API** 与 **独立 Node Worker** 三个进程组成，核心契约与纯逻辑通过共享包复用：
 
-```mermaid
-flowchart LR
-  Web["apps/web\n(Vue 3 + Vue Flow + Pinia)"] -->|HTTP / SSE| API["apps/api\n(NestJS 模块化单体)"]
-  API -->|持久化快照 & 事件| PG[("PostgreSQL\n+ pgvector")]
-  API -->|投递 Run 任务| Redis[("Redis\n+ BullMQ")]
-  Redis -->|消费任务| Worker["apps/worker\n(独立 Node Worker)"]
-  Worker -->|读写状态 & 向量检索| PG
-  Worker -->|模型 / HTTP / MCP 调用| Ext["LLM Providers / Tools"]
+```text
++-----------------------------------+
+|  apps/web                         |
+|  Vue 3 + Vue Flow + Pinia         |
++-----------------+-----------------+
+                  | HTTP / SSE
+                  v
++-----------------------------------+        +-----------------------------------+
+|  apps/api                         |        |  PostgreSQL + pgvector            |
+|  NestJS 模块化单体                |------->|  持久化快照 / 运行事件 / 向量检索 |
++-----------------+-----------------+        +-----------------+-----------------+
+                  | 投递 Run 任务                               ^
+                  v                                             | 读写状态 & 向量检索
++-----------------------------------+        +------------------+----------------+
+|  Redis + BullMQ                   |------->|  apps/worker                      |
+|  任务队列与租约控制               | 消费   |  独立 Node Worker (DAG / RAG)     |
++-----------------------------------+        +------------------+----------------+
+                                                                | 模型 / HTTP / MCP 调用
+                                                                v
+                                             +-----------------------------------+
+                                             |  LLM Providers / External Tools   |
+                                             +-----------------------------------+
 ```
 
 ### 目录结构
@@ -91,7 +105,7 @@ agentflow-studio/
 
 ---
 
-## 🚀 快速开始
+## 快速开始
 
 ### 环境要求
 
@@ -144,7 +158,7 @@ pnpm dev:web      # 前端开发服务器，默认 http://127.0.0.1:5173
 
 ---
 
-## 🛠️ 常用工程命令
+## 常用工程命令
 
 | 命令 | 说明 |
 | :--- | :--- |
@@ -159,7 +173,7 @@ pnpm dev:web      # 前端开发服务器，默认 http://127.0.0.1:5173
 
 ---
 
-## 📚 设计与安全文档
+## 设计与安全文档
 
 - [系统架构与边界设计](docs/architecture/architecture.md)
 - [架构决策记录 (ADR 0001–0023)](docs/decisions/)
