@@ -6,6 +6,8 @@ interface HttpErrorBody {
   code: string;
   message: string;
   currentRevision?: number;
+  refCount?: number;
+  references?: Array<{ id: string; name: string }>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -56,6 +58,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const body: HttpErrorBody = { statusCode, code, message };
     if (isRecord(raw) && typeof raw.currentRevision === 'number') {
       body.currentRevision = raw.currentRevision;
+    }
+    if (isRecord(raw) && typeof raw.refCount === 'number') {
+      body.refCount = raw.refCount;
+    }
+    if (isRecord(raw) && Array.isArray(raw.references)) {
+      body.references = raw.references as Array<{ id: string; name: string }>;
     }
     response.status(statusCode).json(body);
   }

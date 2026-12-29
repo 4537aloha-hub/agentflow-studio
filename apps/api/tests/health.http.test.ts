@@ -8,12 +8,17 @@ import { AppModule } from '../src/app.module.js';
 let app: INestApplication | undefined;
 let previousDatabaseUrl: string | undefined;
 let previousRedisUrl: string | undefined;
+let previousJwtSecret: string | undefined;
 
 beforeEach(() => {
   previousDatabaseUrl = process.env.DATABASE_URL;
   previousRedisUrl = process.env.REDIS_URL;
+  previousJwtSecret = process.env.AUTH_JWT_SECRET;
   process.env.DATABASE_URL = '';
   process.env.REDIS_URL = '';
+  if (!process.env.AUTH_JWT_SECRET || Buffer.byteLength(process.env.AUTH_JWT_SECRET, 'utf8') < 32) {
+    process.env.AUTH_JWT_SECRET = 'agentflow-unit-test-jwt-secret-must-be-32-bytes';
+  }
 });
 
 afterEach(async () => {
@@ -23,6 +28,8 @@ afterEach(async () => {
   else process.env.DATABASE_URL = previousDatabaseUrl;
   if (previousRedisUrl === undefined) delete process.env.REDIS_URL;
   else process.env.REDIS_URL = previousRedisUrl;
+  if (previousJwtSecret === undefined) delete process.env.AUTH_JWT_SECRET;
+  else process.env.AUTH_JWT_SECRET = previousJwtSecret;
 });
 
 describe('GET /api/health', () => {

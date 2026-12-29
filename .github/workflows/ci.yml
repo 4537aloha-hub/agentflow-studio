@@ -39,6 +39,8 @@ jobs:
     name: Unit Tests (No External Services)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      AUTH_JWT_SECRET: agentflow-ci-jwt-secret-must-be-at-least-32-bytes-long
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

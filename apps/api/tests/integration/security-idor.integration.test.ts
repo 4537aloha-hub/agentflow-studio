@@ -595,6 +595,18 @@ describe('7C Security Audit: Cross-Workspace IDOR, RBAC, Security Headers, CSRF 
               config: { name: 'Start', summary: '' },
             },
             {
+              id: 'kb',
+              type: 'core.knowledge_retrieval',
+              definitionVersion: 1,
+              config: {
+                name: 'Knowledge Retrieval',
+                summary: '',
+                knowledgeBaseId: victimDatasetId,
+                query: '{{start.output.q}}',
+                topK: 3,
+              },
+            },
+            {
               id: 'end',
               type: 'core.end',
               definitionVersion: 1,
@@ -602,7 +614,8 @@ describe('7C Security Audit: Cross-Workspace IDOR, RBAC, Security Headers, CSRF 
             },
           ],
           edges: [
-            { id: 'e1', source: 'start', sourcePort: 'output', target: 'end', targetPort: 'input' },
+            { id: 'e1', source: 'start', sourcePort: 'output', target: 'kb', targetPort: 'input' },
+            { id: 'e2', source: 'kb', sourcePort: 'output', target: 'end', targetPort: 'input' },
           ],
           settings: { timeoutMs: 30_000, maxSteps: 10 },
         },

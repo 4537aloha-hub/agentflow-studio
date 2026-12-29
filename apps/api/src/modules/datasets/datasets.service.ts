@@ -777,6 +777,16 @@ export class DatasetsService {
       include: documentInclude,
     });
     if (!document) {
+      const foreign = await this.database.client.document.findUnique({
+        where: { id: documentId },
+        select: { workspaceId: true },
+      });
+      if (foreign && foreign.workspaceId !== workspaceId) {
+        throw new ForbiddenException({
+          code: 'WORKSPACE_FORBIDDEN',
+          message: '无权访问该工作空间的文档。',
+        });
+      }
       throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: '文档不存在。' });
     }
     return document;

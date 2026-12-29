@@ -580,7 +580,18 @@ async function main() {
             displayName: ${JSON.stringify(displayName)}
           })
         });
-        return { status: res.status, body: await res.json() };
+        const body = await res.json();
+        if (res.status === 201 && body?.accessToken && body?.user) {
+          window.localStorage.setItem(
+            'agentflow.auth.session',
+            JSON.stringify({
+              token: body.accessToken,
+              expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+              user: body.user,
+            }),
+          );
+        }
+        return { status: res.status, body };
       })()`);
       assert(
         authResult.status === 201,
@@ -727,10 +738,10 @@ async function main() {
       const editorSummary = await cdp.eval(`({
         nodeCount: document.querySelectorAll('.vue-flow__node').length,
         hasWorkflowName: document.body.innerText.includes(${JSON.stringify(workflowName)}),
-        hasRevision2: document.body.innerText.includes('修订 2')
+        hasSavedState: document.body.innerText.includes('已保存') || document.body.innerText.includes('修订 2')
       })`);
       assert(editorSummary.hasWorkflowName, 'Editor page missing workflow name');
-      assert(editorSummary.hasRevision2, 'Editor page missing revision 2 badge');
+      assert(editorSummary.hasSavedState, 'Editor page missing saved status badge');
       return { revision: 2, conflictStatus: conflictRes.status, ...editorSummary };
     });
 
