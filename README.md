@@ -55,7 +55,11 @@
 
 采用 **pnpm workspace 模块化单仓库**，运行时由 **Web 前端**、**NestJS API** 与 **独立 Node Worker** 三个进程组成，核心契约与纯逻辑通过共享包复用：
 
-![AgentFlow Studio 系统架构](docs/images/architecture.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/architecture-light.svg" />
+  <img alt="AgentFlow Studio 系统架构" src="docs/images/architecture-light.svg" />
+</picture>
 
 ### 目录结构
 

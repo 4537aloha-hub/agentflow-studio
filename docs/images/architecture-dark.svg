@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 556" width="1040" height="556" role="img" aria-label="AgentFlow Studio 系统架构图（深色模式）">
+  <defs>
+    <style>
+      .canvas { fill: #0D1117; }
+      .group-box { fill: #161B22; fill-opacity: 0.45; stroke: #30363D; stroke-width: 1; stroke-dasharray: 4 4; }
+      .group-title { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10.5px; font-weight: 600; fill: #8B949E; letter-spacing: 0.6px; }
+      .card { fill: #161B22; stroke: #30363D; stroke-width: 1; }
+      .card-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; font-weight: 600; fill: #F0F6FC; }
+      .card-tag { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; fill: #8B949E; }
+      .card-desc { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 11.5px; fill: #8B949E; }
+      .chip { fill: #0D1117; stroke: #30363D; stroke-width: 1; }
+      .chip-text { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; font-weight: 500; fill: #C9D1D9; }
+      .edge { fill: none; stroke: #8B949E; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+      .edge-accent { fill: none; stroke: #58A6FF; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+      .label-mask { fill: #0D1117; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 500; fill: #8B949E; }
+      .edge-label-accent { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 500; fill: #58A6FF; }
+      .dot { fill: #58A6FF; }
+      .dot-muted { fill: #6E7681; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8 5 L 1.5 8 z" fill="#8B949E" />
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8 5 L 1.5 8 z" fill="#58A6FF" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect class="canvas" x="0" y="0" width="1040" height="556" />
+
+  <!-- ================= LAYER 1: CLIENT & API ================= -->
+  <rect class="group-box" x="24" y="16" width="916" height="118" rx="10" />
+  <text class="group-title" x="40" y="34">01 / CLIENT &amp; API · 接入与交互层</text>
+
+  <!-- apps/web -->
+  <rect class="card" x="40" y="46" width="386" height="72" rx="8" />
+  <circle class="dot" cx="56" cy="70" r="3.5" />
+  <text class="card-title" x="68" y="75">apps/web</text>
+  <text class="card-tag" x="410" y="74" text-anchor="end">Vue 3 · Vue Flow · Pinia</text>
+  <text class="card-desc" x="56" y="100">可视化工作流编排画布 · 运行调试 · 发布 WebApp</text>
+
+  <!-- apps/api -->
+  <rect class="card" x="538" y="46" width="386" height="72" rx="8" />
+  <circle class="dot" cx="554" cy="70" r="3.5" />
+  <text class="card-title" x="566" y="75">apps/api</text>
+  <text class="card-tag" x="908" y="74" text-anchor="end">NestJS 模块化单体</text>
+  <text class="card-desc" x="554" y="100">认证与 RBAC · 契约校验 · 快照生成 · SSE 事件流</text>
+
+  <!-- Web -> API -->
+  <line class="edge-accent" x1="426" y1="82" x2="534" y2="82" marker-end="url(#arrow-accent)" />
+  <text class="edge-label-accent" x="482" y="73" text-anchor="middle">HTTP / SSE</text>
+
+  <!-- ================= LAYER 2: QUEUE & WORKER ================= -->
+  <rect class="group-box" x="24" y="174" width="916" height="118" rx="10" />
+  <text class="group-title" x="40" y="192">02 / QUEUE &amp; WORKER · 异步调度与执行层</text>
+
+  <!-- Redis + BullMQ -->
+  <rect class="card" x="40" y="204" width="244" height="72" rx="8" />
+  <circle class="dot-muted" cx="56" cy="228" r="3.5" />
+  <text class="card-title" x="68" y="233">Redis + BullMQ</text>
+  <text class="card-desc" x="56" y="258">任务分发 · 租约重试 · 实时通知</text>
+
+  <!-- apps/worker -->
+  <rect class="card" x="360" y="204" width="244" height="72" rx="8" />
+  <circle class="dot" cx="376" cy="228" r="3.5" />
+  <text class="card-title" x="388" y="233">apps/worker</text>
+  <text class="card-desc" x="376" y="258">DAG 执行器 · HITL 审批 · 文档索引</text>
+
+  <!-- LLM & Tools -->
+  <rect class="card" x="680" y="204" width="244" height="72" rx="8" />
+  <circle class="dot-muted" cx="696" cy="228" r="3.5" />
+  <text class="card-title" x="708" y="233">LLM &amp; Tools</text>
+  <text class="card-desc" x="696" y="258">OpenAI · DeepSeek · MCP · HTTP</text>
+
+  <!-- Redis -> Worker -->
+  <line class="edge" x1="284" y1="240" x2="356" y2="240" marker-end="url(#arrow)" />
+  <text class="edge-label" x="322" y="231" text-anchor="middle">消费任务</text>
+
+  <!-- Worker -> LLM & Tools -->
+  <line class="edge" x1="604" y1="240" x2="676" y2="240" marker-end="url(#arrow)" />
+  <text class="edge-label" x="642" y="231" text-anchor="middle">受控调用</text>
+
+  <!-- ================= LAYER 3: PERSISTENCE & VECTOR ================= -->
+  <rect class="group-box" x="24" y="332" width="916" height="92" rx="10" />
+  <text class="group-title" x="40" y="350">03 / PERSISTENCE &amp; VECTOR · 数据持久化层</text>
+
+  <rect class="card" x="40" y="360" width="884" height="48" rx="8" />
+  <circle class="dot-muted" cx="56" cy="384" r="3.5" />
+  <text class="card-title" x="68" y="389">PostgreSQL + pgvector</text>
+  <text class="card-desc" x="908" y="388" text-anchor="end">不可变工作流快照 · RunEvent 事件流 · RAG 向量检索 · 多工作空间隔离</text>
+
+  <!-- ================= LAYER 4: SHARED PACKAGES ================= -->
+  <rect class="group-box" x="24" y="440" width="916" height="100" rx="10" />
+  <text class="group-title" x="40" y="458">04 / SHARED WORKSPACE · packages/* 共享契约与核心库</text>
+
+  <!-- Row 1: 5 equal chips (w=168, gap=11) -->
+  <rect class="chip" x="40" y="468" width="168" height="26" rx="6" />
+  <text class="chip-text" x="124" y="485" text-anchor="middle">workflow-schema</text>
+
+  <rect class="chip" x="219" y="468" width="168" height="26" rx="6" />
+  <text class="chip-text" x="303" y="485" text-anchor="middle">node-contracts</text>
+
+  <rect class="chip" x="398" y="468" width="168" height="26" rx="6" />
+  <text class="chip-text" x="482" y="485" text-anchor="middle">workflow-core</text>
+
+  <rect class="chip" x="577" y="468" width="168" height="26" rx="6" />
+  <text class="chip-text" x="661" y="485" text-anchor="middle">event-protocol</text>
+
+  <rect class="chip" x="756" y="468" width="168" height="26" rx="6" />
+  <text class="chip-text" x="840" y="485" text-anchor="middle">stream-client</text>
+
+  <!-- Row 2: 4 equal chips (w=212, gap=12) -->
+  <rect class="chip" x="40" y="502" width="212" height="26" rx="6" />
+  <text class="chip-text" x="146" y="519" text-anchor="middle">database</text>
+
+  <rect class="chip" x="264" y="502" width="212" height="26" rx="6" />
+  <text class="chip-text" x="370" y="519" text-anchor="middle">document-indexing</text>
+
+  <rect class="chip" x="488" y="502" width="212" height="26" rx="6" />
+  <text class="chip-text" x="594" y="519" text-anchor="middle">run-queue</text>
+
+  <rect class="chip" x="712" y="502" width="212" height="26" rx="6" />
+  <text class="chip-text" x="818" y="519" text-anchor="middle">shared-types</text>
+
+  <!-- ================= CROSS-LAYER ORTHOGONAL EDGES ================= -->
+  <!-- API -> Redis + BullMQ -->
+  <path class="edge" d="M 731 118 V 146 Q 731 154 723 154 H 170 Q 162 154 162 162 V 200" marker-end="url(#arrow)" />
+  <rect class="label-mask" x="428" y="144" width="108" height="20" rx="4" />
+  <text class="edge-label" x="482" y="158" text-anchor="middle">投递 Run 任务</text>
+
+  <!-- Worker <-> PostgreSQL + pgvector -->
+  <line class="edge" x1="482" y1="280" x2="482" y2="356" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+  <rect class="label-mask" x="412" y="302" width="140" height="20" rx="4" />
+  <text class="edge-label" x="482" y="316" text-anchor="middle">读写状态 &amp; 向量检索</text>
+
+  <!-- API -> PostgreSQL + pgvector (right side orthogonal bus) -->
+  <path class="edge" d="M 924 82 H 980 Q 988 82 988 90 V 376 Q 988 384 980 384 H 928" marker-end="url(#arrow)" />
+  <rect class="label-mask" x="946" y="230" width="84" height="20" rx="4" />
+  <text class="edge-label" x="988" y="244" text-anchor="middle">快照 &amp; 事件</text>
+</svg>
