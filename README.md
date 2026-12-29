@@ -154,12 +154,3 @@ pnpm dev:web      # 前端开发服务器，默认 http://127.0.0.1:5173
 | `pnpm test:integration` | 运行数据库、Worker 与 API 集成测试（使用独立测试库）  |
 | `pnpm test:e2e`         | 运行全栈核心生命周期 E2E 测试                         |
 | `pnpm ci:verify`        | 本地一键执行 CI 等效检查（格式 + Lint + 类型 + 单测） |
-
----
-
-## 设计与安全文档
-
-- [系统架构与边界设计](docs/architecture/architecture.md)
-- [架构决策记录 (ADR 0001–0023)](docs/decisions/)
-- [安全威胁模型](docs/security/threat-model.md)
-- [Worker 可靠性与容错设计](docs/security/worker-reliability.md)
