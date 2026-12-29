@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 310" width="1060" height="310" role="img" aria-label="AgentFlow Studio 系统架构图（浅色模式）">
+  <defs>
+    <style>
+      .canvas { fill: #FFFFFF; }
+      .group-box { fill: #FAFAFA; stroke: #E4E4E7; stroke-width: 1; stroke-dasharray: 4 4; }
+      .group-title { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; font-weight: 600; fill: #71717A; letter-spacing: 0.5px; }
+      .card { fill: #FFFFFF; stroke: #D4D4D8; stroke-width: 1; }
+      .card-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 14px; font-weight: 600; fill: #09090B; }
+      .card-tag { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 11px; fill: #52525B; }
+      .card-desc { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 11.5px; fill: #71717A; }
+      .edge { fill: none; stroke: #71717A; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+      .edge-accent { fill: none; stroke: #2563EB; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+      .label-mask { fill: #FFFFFF; }
+      .label-mask-group { fill: #FAFAFA; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 500; fill: #52525B; }
+      .edge-label-accent { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 500; fill: #2563EB; }
+      .dot { fill: #2563EB; }
+      .dot-muted { fill: #A1A1AA; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8 5 L 1.5 8 z" fill="#71717A" />
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1.5 2 L 8 5 L 1.5 8 z" fill="#2563EB" />
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect class="canvas" x="0" y="0" width="1060" height="310" />
+
+  <!-- ================= MIDDLE GROUP: RUNTIME ================= -->
+  <rect class="group-box" x="288" y="18" width="460" height="274" rx="10" />
+  <text class="group-title" x="308" y="37">Runtime</text>
+
+  <!-- ================= LEFT: apps/web ================= -->
+  <rect class="card" x="20" y="118" width="190" height="74" rx="8" />
+  <circle class="dot" cx="36" cy="143" r="3.5" />
+  <text class="card-title" x="48" y="148">apps/web</text>
+  <text class="card-desc" x="36" y="173">Vue 3 · Vue Flow · Pinia</text>
+
+  <!-- ================= MIDDLE CARDS ================= -->
+  <!-- apps/api -->
+  <rect class="card" x="308" y="48" width="420" height="74" rx="8" />
+  <circle class="dot" cx="324" cy="73" r="3.5" />
+  <text class="card-title" x="336" y="78">apps/api</text>
+  <text class="card-tag" x="712" y="77" text-anchor="end">NestJS 模块化单体</text>
+  <text class="card-desc" x="324" y="103">认证 RBAC · 契约校验 · 快照生成 · SSE 推送</text>
+
+  <!-- Redis + BullMQ -->
+  <rect class="card" x="308" y="194" width="178" height="74" rx="8" />
+  <circle class="dot-muted" cx="324" cy="219" r="3.5" />
+  <text class="card-title" x="336" y="224">Redis + BullMQ</text>
+  <text class="card-desc" x="324" y="249">任务队列 · 通知</text>
+
+  <!-- apps/worker -->
+  <rect class="card" x="550" y="194" width="178" height="74" rx="8" />
+  <circle class="dot" cx="566" cy="219" r="3.5" />
+  <text class="card-title" x="578" y="224">apps/worker</text>
+  <text class="card-desc" x="566" y="249">独立 Node Worker</text>
+
+  <!-- ================= RIGHT CARDS ================= -->
+  <!-- PostgreSQL + pgvector -->
+  <rect class="card" x="826" y="48" width="214" height="74" rx="8" />
+  <circle class="dot-muted" cx="842" cy="73" r="3.5" />
+  <text class="card-title" x="854" y="78">PostgreSQL + pgvector</text>
+  <text class="card-desc" x="842" y="103">快照 · RunEvent · RAG 向量</text>
+
+  <!-- LLM & Tools -->
+  <rect class="card" x="826" y="194" width="214" height="74" rx="8" />
+  <circle class="dot-muted" cx="842" cy="219" r="3.5" />
+  <text class="card-title" x="854" y="224">LLM &amp; Tools</text>
+  <text class="card-desc" x="842" y="249">OpenAI · DeepSeek · MCP</text>
+
+  <!-- ================= EDGES & MASKED LABELS ================= -->
+  <!-- 1. apps/web -> apps/api (HTTP / SSE) -->
+  <path class="edge-accent" d="M 210 155 H 244 Q 252 155 252 147 V 93 Q 252 85 260 85 H 304" marker-end="url(#arrow-accent)" />
+  <rect class="label-mask" x="216" y="110" width="72" height="20" rx="4" />
+  <text class="edge-label-accent" x="252" y="124" text-anchor="middle">HTTP / SSE</text>
+
+  <!-- 2. apps/api -> Redis + BullMQ (投递任务) -->
+  <line class="edge" x1="397" y1="122" x2="397" y2="190" marker-end="url(#arrow)" />
+  <rect class="label-mask-group" x="365" y="146" width="64" height="20" rx="4" />
+  <text class="edge-label" x="397" y="160" text-anchor="middle">投递任务</text>
+
+  <!-- 3. Redis + BullMQ -> apps/worker (消费任务) -->
+  <line class="edge" x1="486" y1="231" x2="546" y2="231" marker-end="url(#arrow)" />
+  <text class="edge-label" x="518" y="221" text-anchor="middle">消费任务</text>
+
+  <!-- 4. apps/api -> PostgreSQL + pgvector (快照 & 事件) -->
+  <line class="edge" x1="728" y1="85" x2="822" y2="85" marker-end="url(#arrow)" />
+  <text class="edge-label" x="777" y="75" text-anchor="middle">快照 &amp; 事件</text>
+
+  <!-- 5. apps/worker <-> PostgreSQL + pgvector (读写 & 检索) -->
+  <path class="edge" d="M 639 190 V 162 Q 639 154 647 154 H 925 Q 933 154 933 146 V 126" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+  <rect class="label-mask" x="748" y="144" width="78" height="20" rx="4" />
+  <text class="edge-label" x="787" y="158" text-anchor="middle">读写 &amp; 检索</text>
+
+  <!-- 6. apps/worker -> LLM & Tools (受控调用) -->
+  <line class="edge" x1="728" y1="231" x2="822" y2="231" marker-end="url(#arrow)" />
+  <text class="edge-label" x="777" y="221" text-anchor="middle">受控调用</text>
+</svg>

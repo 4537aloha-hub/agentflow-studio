@@ -55,28 +55,11 @@
 
 采用 **pnpm workspace 模块化单仓库**，运行时由 **Web 前端**、**NestJS API** 与 **独立 Node Worker** 三个进程组成，核心契约与纯逻辑通过共享包复用：
 
-```mermaid
-flowchart LR
-  Web["apps/web<br/>Vue 3 · Vue Flow"]
-
-  subgraph Runtime["Runtime"]
-    API["apps/api<br/>NestJS 模块化单体"]
-    Redis["Redis + BullMQ<br/>任务队列 · 通知"]
-    Worker["apps/worker<br/>独立 Node Worker"]
-    API -- "投递任务" --> Redis
-    Redis -- "消费任务" --> Worker
-  end
-
-  PG[("PostgreSQL + pgvector<br/>快照 · 事件 · 向量")]
-  LLM["LLM & Tools<br/>OpenAI · DeepSeek · MCP"]
-
-  Web -- "HTTP / SSE" --> API
-  API -- "快照 & 事件" --> PG
-  Worker <-- "读写 & 检索" --> PG
-  Worker -- "受控调用" --> LLM
-
-  style Runtime fill:transparent,stroke:#94A3B8,stroke-dasharray:4 4
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/architecture-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./docs/architecture-light.svg" />
+  <img alt="AgentFlow Studio 系统架构" src="./docs/architecture-light.svg" width="100%" />
+</picture>
 
 **共享契约与核心库（`packages/*`）**：`workflow-schema`、`node-contracts`、`workflow-core`、`event-protocol`、`stream-client`、`database`、`document-indexing`、`run-queue`、`shared-types`。
 
